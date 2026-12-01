@@ -37,7 +37,7 @@ thiserror = "2"
 time = { version = "0.3", features = ["formatting", "macros"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 unicode-casefold = "0.2"
-uniffi = "0.32.2"
+uniffi = "0.33.0"
 wiremock = "0.6"
 # HTTP engine with Chrome TLS/JA3/JA4 + HTTP/2 fingerprint emulation. This is
 # load-bearing: image.novelai.net sits behind Cloudflare's bot WAF and resets
