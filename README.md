@@ -1,7 +1,11 @@
 # NovelAI Image SDK
 
 > [!WARNING]
-> The FFI bindings are not wired up correctly. The language wrapper packages are currently non-functional. Please wait for a fix before using them.
+> The published 0.2.0 wrapper packages are broken: the Kotlin JAR carries no
+> API classes, the npm package has no type declarations, the macOS wheel is
+> tagged for the wrong architectures, and the Swift package cannot resolve its
+> binary target. The registries will keep serving those artifacts until a new
+> release ships the fixes; meanwhile build the binding from source.
 
 A Rust SDK for the NovelAI image-generation API, with generated bindings for
 Python, TypeScript (Node.js), Kotlin, and Swift.

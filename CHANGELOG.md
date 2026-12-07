@@ -8,6 +8,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`cargo deny check` failed on `main`.** `serde_json` 1.0.154 triggers
+  RUSTSEC-2026-0649 (RawValue deserialized from a `Map` skips validation) and
+  RUSTSEC-2026-0650 (a crafted `$serde_json::private::RawValue` overflows the
+  stack). `cargo update -p serde_json` moves it to 1.0.157, which fixes both.
 - **The published Kotlin JAR had no API.** `bindings/kotlin/generated/` is
   git-ignored and the Maven job never generated it, so the 0.2.0 artifact on
   Central contained only `NativeLoader.class`: `NovelAiClient`,
