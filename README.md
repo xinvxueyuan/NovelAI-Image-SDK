@@ -1,5 +1,8 @@
 # NovelAI Image SDK
 
+> [!WARNING]
+> The FFI bindings are not wired up correctly. The language wrapper packages are currently non-functional. Please wait for a fix before using them.
+
 A Rust SDK for the NovelAI image-generation API, with generated bindings for
 Python, TypeScript (Node.js), Kotlin, Swift, Go, C#, and C++.
 
