@@ -47,8 +47,25 @@ sourceSets {
     }
 }
 
+// `generated/` is produced by `cargo xtask bindings --language kotlin` and is
+// git-ignored. Without this guard a publish run that forgot that step silently
+// ships a JAR containing only NativeLoader — which is exactly what 0.2.0 did.
+tasks.named("compileKotlin") {
+    doFirst {
+        val sources = file("generated").walkTopDown().filter { it.extension == "kt" }.toList()
+        check(sources.isNotEmpty()) {
+            "generated/ has no .kt files. Run `cargo run -p xtask -- bindings --language kotlin` " +
+                "before building or publishing; a JAR without it has no API classes."
+        }
+    }
+}
+
 tasks.withType<Test> {
     useJUnitPlatform()
+    // The smoke test goes through NativeLoader and the JNA boundary exactly the
+    // way a consumer does, so a JAR that compiles but cannot load fails the
+    // build. `gradle test` runs as part of `gradle build`.
+    systemProperty("NOVELAI_SDK_AUTOLOAD", "1")
 }
 
 // Maven Central rejects artifacts without a detached signature. The release

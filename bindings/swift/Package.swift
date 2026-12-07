@@ -31,13 +31,16 @@ let package = Package(
             name: "NovelAIImageSDKFFI",
             path: "generated/NovelAIImageSDKFFI"
         ),
-        // The static library, built per-platform in CI and published as an
-        // XCFramework artifact attached to the GitHub release. Replace `url`
-        // and `checksum` with the values printed by `cargo xtask release`.
+        // The static library, built per-platform in CI and attached to the
+        // GitHub release. `url` is kept in step with the workspace version by
+        // `cargo xtask sync-versions`; `checksum` is the SHA-256 of
+        // `NovelAIImageSDK.xcframework.zip` printed by the `swift` release job
+        // (`swift package compute-checksum`) and must be refreshed here for
+        // every tag — SwiftPM refuses to fetch the binary target otherwise.
         .binaryTarget(
             name: "NovelAIImageSDKRust",
             url: "https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/download/v0.2.0/NovelAIImageSDK.xcframework.zip",
-            checksum: "0000000000000000000000000000000000000000000000000000000000000000"
+            checksum: "d75ba9a0d0e4a103cbee3e8d5f023fb68d8aec3f9f99d311fc81e9f3c8f3cf5b"
         ),
     ]
 )

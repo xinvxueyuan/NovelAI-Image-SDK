@@ -12,6 +12,7 @@ artifact into the package directory.
 
 from __future__ import annotations
 
+import platform
 import shutil
 import sys
 from pathlib import Path
@@ -84,14 +85,30 @@ class CompileWheel(bdist_wheel):
         # `py3-none-<platform>` keeps one wheel valid for every Python 3.
         self.root_is_pure = False
         self.py_limited_api = False
+        # The macOS interpreter from `actions/setup-python` is a universal2
+        # build, so `sysconfig.get_platform()` reports `universal2`. The Rust
+        # cdylib is only compiled for the runner's own architecture, so a
+        # `universal2` tag would hand an arm64-only binary to an x86_64 Mac and
+        # crash on import. Pin the tag to the architecture actually built.
         if not self.plat_name:
-            self.plat_name = self.get_platform()
+            self.plat_name = _host_platform_tag() or self.get_platform()
 
     def run(self) -> None:
         self.run_command("build_ext")
         self.run_command("build_py")
         place_library(Path(self.get_finalized_command("build").build_lib), self.announce)
         super().run()
+
+
+def _host_platform_tag() -> str | None:
+    """Platform tag for the architecture this build actually targeted."""
+    if sys.platform != "darwin":
+        return None
+    machine = platform.machine().lower()
+    arch = "arm64" if machine in {"arm64", "aarch64"} else "x86_64"
+    version = platform.mac_ver()[0] or "11.0"
+    major, minor = (version.split(".") + ["0"])[:2]
+    return f"macosx_{major}_{minor}_{arch}"
 
 
 copy_generated_module()

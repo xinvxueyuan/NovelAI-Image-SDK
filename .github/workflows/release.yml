@@ -245,6 +245,24 @@ jobs:
             echo "::error::a bare linux_* wheel is in dist; PyPI will reject it"
             exit 1
           fi
+          # Every wheel must carry the generated Python module *and* its native
+          # library. A wheel missing either imports but cannot run (0.2.0 shipped
+          # a macOS wheel tagged universal2 that only contained arm64 slices).
+          python - <<'PY'
+          import sys, zipfile
+          failed = False
+          for path in sorted(__import__("glob").glob("dist/*.whl")):
+              names = zipfile.ZipFile(path).namelist()
+              has_module = any(n.endswith("novelai_image_sdk_ffi.py") for n in names)
+              has_native = any(
+                  n.endswith(("novelai_image_sdk_ffi.dll", "novelai_image_sdk_ffi.so", "novelai_image_sdk_ffi.dylib"))
+                  for n in names
+              )
+              if not (has_module and has_native):
+                  print(f"::error::{path} is missing the module or the native library", file=sys.stderr)
+                  failed = True
+          sys.exit(1 if failed else 0)
+          PY
           ls -la dist/
       - name: Publish to PyPI
         if: needs.validate.outputs.dry_run == 'false'
@@ -293,10 +311,16 @@ jobs:
         # One line on purpose: a backslash continuation is not portable
         # across the default shells of the three runners.
         run: npx napi build --release --platform --manifest-path ../../crates/novelai-image-ffi-napi/Cargo.toml --output-dir . --target ${{ matrix.target }}
+      # `napi build --platform` also writes the shared `index.d.ts`. It is
+      # identical for every target and `package.json` lists it under `files`,
+      # so a publish without it ships a package whose `types` entry is missing.
+      # Upload it with every target; the download step overwrites the copy.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: node-${{ matrix.target }}
-          path: bindings/node/*.node
+          path: |
+            bindings/node/*.node
+            bindings/node/index.d.ts
 
   npm-publish:
     name: npm publish
@@ -321,6 +345,15 @@ jobs:
           pattern: node-*
           path: bindings/node
           merge-multiple: true
+      - name: Verify the published surface
+        working-directory: bindings/node
+        shell: bash
+        # `index.js` and `index.d.ts` are not per-target, but they are what a
+        # consumer imports. Fail before packing rather than after publishing.
+        run: |
+          test -f index.js
+          test -f index.d.ts
+          node --check index.js
       - name: Install the napi CLI
         working-directory: bindings/node
         shell: bash
@@ -464,10 +497,15 @@ jobs:
       - name: Build the JAR
         working-directory: bindings/kotlin
         run: gradle build --no-daemon
+      # The JAR embeds `generated/`, which is git-ignored. Carry it with the
+      # artifact so the Maven job packs the same sources that were compiled and
+      # tested here instead of an API-less JAR.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kotlin-jar
-          path: bindings/kotlin/build/libs/*.jar
+          path: |
+            bindings/kotlin/build/libs/*.jar
+            bindings/kotlin/generated/**/*.kt
 
   kotlin-native:
     name: Kotlin native library (${{ matrix.platform }})
@@ -476,10 +514,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Every tag that `NativeLoader` asks for must be produced here: the
+          # Maven job rebuilds the JAR from these four artifacts only, so a
+          # missing entry silently ships a JAR that cannot load on that host.
           - os: windows-2025
             platform: win-x64
+          - os: ubuntu-26.04
+            platform: linux-x64
           - os: macos-26
             platform: mac-arm64
+          - os: macos-26-intel
+            platform: mac-x64
           - os: ubuntu-26.04-arm
             platform: linux-arm64
     runs-on: ${{ matrix.os }}
@@ -504,11 +549,41 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Fetch the generated binding sources
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kotlin-jar
+          path: bindings/kotlin
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: kotlin-native-*
           path: bindings/kotlin/src/main/resources
           merge-multiple: false
+      - name: The binding sources must be present before publishing
+        shell: bash
+        working-directory: bindings/kotlin
+        run: |
+          # A JAR without `generated/` contains only NativeLoader and no API —
+          # which is exactly what 0.2.0 published. Fail here, not on Maven.
+          if ! ls generated/*.kt generated/**/*.kt >/dev/null 2>&1; then
+            echo "::error::generated/ has no Kotlin sources; the JAR would have no API"
+            exit 1
+          fi
+          find generated -name '*.kt'
+      - name: Every platform tag NativeLoader asks for must be present
+        shell: bash
+        working-directory: bindings/kotlin/src/main/resources
+        run: |
+          # Keep in step with `platformTag()` in NativeLoader.kt and the
+          # `kotlin-native` matrix above.
+          missing=0
+          for tag in linux-x64 linux-arm64 mac-arm64 mac-x64 win-x64; do
+            if [ -z "$(ls -A "$tag" 2>/dev/null)" ]; then
+              echo "::error::no native library for $tag; the JAR cannot load there"
+              missing=1
+            fi
+          done
+          test "$missing" -eq 0
       - name: Flatten the native resources
         working-directory: bindings/kotlin/src/main/resources
         run: |
@@ -631,6 +706,8 @@ jobs:
         run: |
           echo "Building the macOS XCFramework only. iOS needs BoringSSL"
           echo "cross-compiled for the iOS SDKs, which btls-sys does not do yet."
+          # The package declares only macOS for the same reason; a `.iOS(.v15)`
+          # entry would advertise a platform the XCFramework cannot serve.
       - name: Generate the Swift binding
         run: cargo run -p xtask -- bindings --language swift --release
       - name: Build the static libraries
@@ -647,7 +724,28 @@ jobs:
           xcodebuild -create-xcframework             -library target/universal-macos.a             -headers bindings/swift/generated             -output bindings/swift/NovelAIImageSDK.xcframework
           cd bindings/swift && zip -qr NovelAIImageSDK.xcframework.zip NovelAIImageSDK.xcframework
       - name: Print the checksum for Package.swift
-        run: swift package compute-checksum bindings/swift/NovelAIImageSDK.xcframework.zip
+        id: checksum
+        working-directory: bindings/swift
+        run: |
+          checksum="$(swift package compute-checksum NovelAIImageSDK.xcframework.zip)"
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+          echo "XCFramework checksum: $checksum"
+      - name: Package.swift must reference this build
+        working-directory: bindings/swift
+        env:
+          CHECKSUM: ${{ steps.checksum.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          # SwiftPM verifies the binary target against `checksum` and fails the
+          # consumer's build if it is stale or a placeholder. Catch that here.
+          grep -q "$CHECKSUM" Package.swift || {
+            echo "::error::Package.swift checksum does not match the packed XCFramework ($CHECKSUM)"
+            exit 1
+          }
+          grep -q "releases/download/v${{ needs.validate.outputs.version }}/" Package.swift || {
+            echo "::error::Package.swift url does not point at this release"
+            exit 1
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: swift
@@ -685,3 +783,22 @@ jobs:
               --notes-file "release-notes/$version.json" \
               artifacts/**/*.whl artifacts/**/*.node artifacts/**/*.zip
           fi
+      - name: The published artifacts must be reachable
+        if: needs.validate.outputs.dry_run == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # A release that "succeeds" while an asset 404s is exactly how 0.2.0
+        # shipped a broken Swift package and a JAR nobody could load.
+        run: |
+          set -euo pipefail
+          version="${{ needs.validate.outputs.version }}"
+          for asset in \
+            NovelAIImageSDK.xcframework.zip \
+            novelai_image_ffi_napi.win32-x64-msvc.node \
+            "novelai_image_sdk-$version-py3-none-win_amd64.whl"
+          do
+            url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/${asset}"
+            code="$(curl -sSL -o /dev/null -w '%{http_code}' "$url")"
+            echo "$asset -> HTTP $code"
+            test "$code" = "200"
+          done

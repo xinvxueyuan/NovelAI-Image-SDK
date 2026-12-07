@@ -33,8 +33,15 @@ concurrency and cancellation.
 
 ## Installation
 
-The package is distributed through Swift Package Manager; the Rust static
-library ships as an XCFramework in the GitHub release this package points at.
+The Rust static library ships as an XCFramework attached to the GitHub release
+that `Package.swift` points at (currently macOS arm64 + x86_64 only — iOS is
+not built yet, so the package declares no iOS platform).
+
+SwiftPM installs git packages from the **repository root**, but this manifest
+lives in `bindings/swift/`, so a plain `.package(url:)` will not find it. Use a
+path dependency from a checkout, or copy `Package.swift` and `generated/` into
+your own package and point `path:` at them.
+
 Building from source requires running `cargo xtask bindings --language swift`
 and `cargo build -p novelai-image-ffi-uniffi --release` first.
 

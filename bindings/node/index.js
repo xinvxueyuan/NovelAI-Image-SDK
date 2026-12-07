@@ -76,9 +76,13 @@ function loadAddon() {
   const addon = fromThisDirectory(suffix) ?? fromPlatformPackage(suffix);
   if (addon) return addon;
 
+  const expected = suffix
+    ? `"${SCOPE}-${suffix}"`
+    : "a supported platform package";
   throw new Error(
     `No native addon for ${process.platform}/${process.arch}. ` +
-      `Expected one of: ${SUFFIXES.join(", ")}. ` +
+      `Expected ${expected} (targets: ${SUFFIXES.join(", ")}) or a .node ` +
+      "file beside index.js. " +
       "Install a prebuilt platform package, or run `napi build --release` " +
       "in bindings/node.",
   );

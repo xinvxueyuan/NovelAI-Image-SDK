@@ -1,7 +1,7 @@
 # NovelAI Image SDK
 
 NovelAI 图像生成 API 的 Rust SDK，并为 Python、TypeScript（Node.js）、Kotlin、
-Swift、Go、C#、C++ 生成绑定。
+Swift 生成绑定。
 
 本仓库是从
 [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP)
@@ -63,13 +63,13 @@ BoringSSL 从源码编译，需要：
 
 | 语言 | 阶段 | 包名 |
 |---|---|---|
-| Python | v0.1 | `novelai-image-sdk`（PyPI） |
-| TypeScript / Node.js | v0.1 | `@xinvxueyuan/novelai-image-sdk`（npm） |
-| Kotlin（JVM/Android） | v0.1 | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
-| Swift | v0.1 | `NovelAIImageSDK`（Swift Package / XCFramework） |
-| Go | v0.2 | `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go` |
-| C# /.NET | v0.2 | `NovelAI.Image.Sdk`（NuGet） |
-| C++ | v0.2 | CMake 包（仅阻塞 API） |
+| Python | 已发布 | `novelai-image-sdk`（PyPI） |
+| TypeScript / Node.js | 已发布 | `@xinvxueyuan/novelai-image-sdk`（npm） |
+| Kotlin（JVM/Android） | 已发布 | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
+| Swift | 已发布 | `NovelAIImageSDK`（Swift Package / XCFramework） |
+| Go | 计划中 | — |
+| C# /.NET | 计划中 | — |
+| C++ | 计划中 | — |
 
 ## 数据与隐私
 

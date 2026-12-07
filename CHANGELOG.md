@@ -8,6 +8,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The published Kotlin JAR had no API.** `bindings/kotlin/generated/` is
+  git-ignored and the Maven job never generated it, so the 0.2.0 artifact on
+  Central contained only `NativeLoader.class`: `NovelAiClient`,
+  `GenerationRequest` and every other type were missing. `compileKotlin` now
+  fails when `generated/` is empty, the JAR job carries the generated sources
+  to the Maven job, and a real `NativeSmokeTest` loads the bundle through
+  `NativeLoader` on `gradle build`.
+- **The Kotlin JAR could not load on Windows or x86_64 Linux.** `NativeLoader`
+  looked for `libnovelai_image_sdk_ffi.dll`, but Windows libraries have no
+  `lib` prefix, and the `kotlin-native` matrix omitted `linux-x64` and
+  `mac-x64`. The loader accepts both spellings and the matrix builds every
+  platform tag the loader asks for.
+- **npm shipped without its TypeScript declarations.** `package.json` lists
+  `index.d.ts` under `files`, but the `npm` job only uploaded `*.node`, so the
+  published package had no `types` entry. The build now uploads
+  `index.d.ts` and the publish job verifies `index.js` / `index.d.ts` before
+  packing.
+- **The macOS wheel claimed `universal2` but was `arm64`-only.** The
+  `actions/setup-python` interpreter is universal2 while the Rust cdylib is
+  built for the runner's own architecture, so an x86_64 Mac installed a wheel
+  that crashed on import. The wheel is now tagged with the architecture that
+  was actually built.
+- **The Swift package declared a checksum of zeros and an unused binary
+  target.** SwiftPM refuses to fetch a binary target whose checksum does not
+  match, and the target was never linked, so every symbol was undefined. The
+  checksum is now the real one and the Swift target depends on it; the release
+  job verifies both before publishing.
+- **The README advertised Go, C# and C++ bindings that do not exist.** No
+  `bindings/go`, `bindings/csharp` or `bindings/cpp` directory exists and
+  nothing is published for them; the tables now mark them “planned”.
 - **Maven Central never received a release.** The Gradle publication PUTs the
   artifacts to the OSSRH-compatible endpoint, which only stores them in an
   implicitly created staging repository: Gradle's `maven-publish` sends no
