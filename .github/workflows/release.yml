@@ -774,22 +774,27 @@ jobs:
           checksum="$(swift package compute-checksum NovelAIImageSDK.xcframework.zip)"
           echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
           echo "XCFramework checksum: $checksum"
-      - name: Package.swift must reference this build
+      - name: Report whether Package.swift is ready for this build
         working-directory: bindings/swift
         env:
           CHECKSUM: ${{ steps.checksum.outputs.checksum }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          # SwiftPM verifies the binary target against `checksum` and fails the
-          # consumer's build if it is stale or a placeholder. Catch that here.
-          grep -q "$CHECKSUM" Package.swift || {
-            echo "::error::Package.swift checksum does not match the packed XCFramework ($CHECKSUM)"
-            exit 1
-          }
-          grep -q "releases/download/v${{ needs.validate.outputs.version }}/" Package.swift || {
+          grep -q "releases/download/v$VERSION/" Package.swift || {
             echo "::error::Package.swift url does not point at this release"
             exit 1
           }
+          # SwiftPM verifies the binary target against `checksum`, but the tag
+          # is immutable and the archive is built here, after the commit was
+          # pushed. `docs/releasing.md` has the maintainer pre-compute this
+          # value with a dry run; if a rebuild ever produces different bytes,
+          # say so loudly instead of failing after every registry published.
+          if grep -q "$CHECKSUM" Package.swift; then
+            echo "Package.swift already carries the checksum of this build"
+          else
+            echo "::warning::Package.swift checksum is stale; update it to $CHECKSUM and publish a patch release"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: swift

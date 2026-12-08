@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-08
+
+Republishes every wrapper with the fixes that make the 0.2.0 artifacts usable.
+The Rust API is unchanged.
+
 ### Fixed
 
 - **`cargo deny check` failed on `main`.** `serde_json` 1.0.154 triggers
@@ -33,14 +38,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `actions/setup-python` interpreter is universal2 while the Rust cdylib is
   built for the runner's own architecture, so an x86_64 Mac installed a wheel
   that crashed on import. The wheel is now tagged with the architecture that
-  was actually built.
+  was actually built, and an Intel runner builds the `macosx_11_0_x86_64`
+  wheel so x86_64 Macs install from PyPI at all.
 - **The Swift package declared a checksum of zeros and an unused binary
   target.** SwiftPM refuses to fetch a binary target whose checksum does not
   match, and no target depended on the library, so every `uniffi_*` symbol was
   undefined. The checksum is now the real one, `NovelAIImageSDK` depends on
   `NovelAIImageSDKRust`, the iOS platform declaration is gone (the XCFramework
   is macOS-only), and the release repacks the archive deterministically and
-  verifies URL + checksum before publishing.
+  reports the checksum that must be committed to `Package.swift` before
+  tagging.
 - **The README advertised Go, C# and C++ bindings that do not exist.** Every
   tag lacks a `go.mod`, a `.csproj` and a `CMakeLists.txt`; `go get` fails on
   both the root module and `/bindings/go`, and NuGet has no

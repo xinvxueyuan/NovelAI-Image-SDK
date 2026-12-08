@@ -162,7 +162,21 @@ credential at all.
    cargo xtask check
    ```
 
-7. **Commit and tag on `main`.**
+7. **Pre-compute the Swift checksum.** SwiftPM verifies the XCFramework
+   archive against `bindings/swift/Package.swift`, and a tag is immutable, so
+   the checksum has to be committed before the tag exists. Dispatch the
+   workflow in dry-run mode (it publishes nothing) and read the
+   `XCFramework checksum:` line from the `swift` job:
+
+   ```bash
+   gh workflow run release.yml -f version=X.Y.Z -f dry_run=true
+   gh run watch
+   ```
+
+   The archive is packed deterministically, so the tagged run reproduces the
+   same bytes; the `swift` job prints a warning if a rebuild ever drifts.
+
+8. **Commit and tag on `main`.**
 
    ```bash
    git commit -s -m "🏷️ chore(release): X.Y.Z"
@@ -171,7 +185,7 @@ credential at all.
    git push origin vX.Y.Z
    ```
 
-8. **Watch it.**
+9. **Watch it.**
 
    ```bash
    gh run watch
@@ -190,7 +204,9 @@ credential at all.
 
 ### Known gaps
 
-- **Swift**: `Package.swift` carries a placeholder checksum until the first
-  XCFramework is published; replace it with the value the `swift` job prints.
+- **Swift**: `Package.swift` pins the checksum of the XCFramework archive. It
+  must be committed before the tag (see step 7); if a tagged rebuild ever
+  produces different bytes, the archive will not resolve and the fix is a
+  patch release.
 - **PyPI re-upload**: a version is immutable. Fix a bad release with a patch
   version, never by re-uploading the same one.
