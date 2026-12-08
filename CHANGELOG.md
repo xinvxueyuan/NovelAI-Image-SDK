@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-08
+
+Repairs the C++ package 0.3.0 published.
+
+### Fixed
+
+- **The C++ tarball had no `CMakeLists.txt`.** It shipped the headers and the
+  libraries but nothing to consume them, so `add_subdirectory` failed. The
+  archive now carries the project file, which selects `lib/<platform>/` for
+  the host and can be overridden with `NOVELAI_SDK_C_LIBRARY`.
+- **`version()`, `error_explanation()` and `derive_access_key()` returned JSON
+  literals.** They now return the value itself (the version string, the
+  explanation, the 64-character key), and an undocumented code returns an
+  empty string instead of `null`.
+
 ## [0.3.0] - 2026-12-08
 
 Adds Go, .NET and C++ bindings on a shared C ABI.

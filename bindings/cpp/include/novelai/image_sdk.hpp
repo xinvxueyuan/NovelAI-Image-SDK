@@ -323,22 +323,34 @@ inline std::string stateless(const char* method, const char* payload = nullptr) 
     return end == std::string::npos ? std::string{} : envelope.substr(start, end - start);
 }
 
-/// The SDK version, as a JSON string (quoted).
-inline std::string version() { return stateless("version"); }
+/// The SDK version, for example `0.3.0`.
+inline std::string version() {
+    const auto value = stateless("version");
+    // `value` is a JSON string literal; unwrap it so callers get the version.
+    if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
+        return detail::string_field("{\"value\":" + value + "}", "value");
+    }
+    return value;
+}
 /// The model catalog, as a JSON array.
 inline std::string list_models() { return stateless("list_models"); }
 /// The Chrome header block, as a JSON object.
 inline std::string browser_headers() { return stateless("browser_headers"); }
-/// NovelAI's explanation for a documented code, as a JSON string or `null`.
+/// NovelAI's explanation for a documented code, or empty when undocumented.
 inline std::string error_explanation(std::uint16_t code) {
     const std::string payload = "{\"code\":" + std::to_string(code) + "}";
-    return stateless("error_explanation", payload.c_str());
+    const auto value = stateless("error_explanation", payload.c_str());
+    if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
+        return detail::string_field("{\"value\":" + value + "}", "value");
+    }
+    return {};
 }
-/// The 64-character login key, as a JSON string.
+/// The 64-character login key.
 inline std::string derive_access_key(const std::string& username, const std::string& password) {
     const std::string payload =
         "{\"username\":" + Client::quote(username) + ",\"password\":" + Client::quote(password) + "}";
-    return stateless("derive_access_key", payload.c_str());
+    return detail::string_field(
+        "{\"value\":" + stateless("derive_access_key", payload.c_str()) + "}", "value");
 }
 
 }  // namespace novelai

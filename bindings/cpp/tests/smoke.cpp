@@ -18,7 +18,7 @@ void check(bool condition, const char* message) {
 
 int main() {
     const auto version = novelai::version();
-    check(version.find("\"0.") != std::string::npos, "version is empty");
+    check(version.rfind("0.", 0) == 0, "version is not a bare version string");
     std::printf("version=%s\n", version.c_str());
 
     const auto models = novelai::list_models();
@@ -30,9 +30,10 @@ int main() {
 
     const auto explanation = novelai::error_explanation(401);
     check(explanation.find("authentication") != std::string::npos, "missing explanation");
+    check(novelai::error_explanation(599).empty(), "undocumented code should be empty");
 
     const auto key = novelai::derive_access_key("user", "pass");
-    check(key.size() == 66, "expected a quoted 64-character key");
+    check(key.size() == 64, "expected a 64-character key");
 
     const std::string token(64, 'a');
     novelai::Client client("{\"token\":\"" + token + "\"}");

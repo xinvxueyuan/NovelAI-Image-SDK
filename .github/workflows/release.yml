@@ -915,6 +915,7 @@ jobs:
           version="${{ needs.validate.outputs.version }}"
           mkdir -p dist pkg/include pkg/lib
           cp -r bindings/cpp/include/. pkg/include/
+          cp bindings/cpp/CMakeLists.txt pkg/
           for dir in c-libs/c-native-*; do
             tag="${dir##*c-native-}"
             mkdir -p "pkg/lib/$tag"
