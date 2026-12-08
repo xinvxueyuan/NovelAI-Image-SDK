@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Maven `sources` artifact carried all five native libraries.**
+  `withSourcesJar()` follows the source sets, and `src/main/resources` is part
+  of `main`, so the published `-sources.jar` re-packed 16.7 MB of `.dll` /
+  `.so` / `.dylib` files. It now contains only the Kotlin sources.
+- **A repair run of the Maven job failed on the duplicate upload.** Re-running
+  the workflow is the documented repair path when the Portal hand-off dies, but
+  Gradle rejected a version Central already held. The job now skips a version
+  that is already released and polls `repo1` when an upload reports failure, so
+  a late transfer continues to the hand-off instead of going red.
+
 ## [0.2.2] - 2026-12-08
 
 Repairs the two wheel defects 0.2.1 published.

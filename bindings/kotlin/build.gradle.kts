@@ -47,6 +47,14 @@ sourceSets {
     }
 }
 
+// The `sources` artifact must be sources only. `withSourcesJar()` follows the
+// source sets, and `src/main/resources` is part of `main`, so the default
+// artifact re-packed all five native libraries: a 16.7 MB "sources" JAR that
+// serves no purpose and bloats the Central deployment.
+tasks.named<Jar>("sourcesJar") {
+    exclude("*.dll", "*.so", "*.dylib", "win-x64/**", "linux-x64/**", "linux-arm64/**", "mac-arm64/**", "mac-x64/**")
+}
+
 // `generated/` is produced by `cargo xtask bindings --language kotlin` and is
 // git-ignored. Without this guard a publish run that forgot that step silently
 // ships a JAR containing only NativeLoader — which is exactly what 0.2.0 did.
