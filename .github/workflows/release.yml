@@ -756,6 +756,8 @@ jobs:
           echo "universal-macos.a: $archs"
           case "$archs" in *arm64*) ;; *) echo "::error::missing arm64 slice"; exit 1 ;; esac
           case "$archs" in *x86_64*) ;; *) echo "::error::missing x86_64 slice"; exit 1 ;; esac
+      - name: Make the archive reproducible
+        run: python3 scripts/normalize_archive_names.py target/universal-macos.a
       - name: Assemble the XCFramework
         run: |
           xcodebuild -create-xcframework             -library target/universal-macos.a             -headers bindings/swift/generated             -output bindings/swift/NovelAIImageSDK.xcframework
