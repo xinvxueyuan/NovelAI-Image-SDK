@@ -1,11 +1,10 @@
 # NovelAI Image SDK
 
-> [!WARNING]
-> The published 0.2.0 wrapper packages are broken: the Kotlin JAR carries no
-> API classes, the npm package has no type declarations, the macOS wheel is
-> tagged for the wrong architectures, and the Swift package cannot resolve its
-> binary target. The registries will keep serving those artifacts until a new
-> release ships the fixes; meanwhile build the binding from source.
+> [!NOTE]
+> The 0.2.0 wrapper packages were broken (empty Kotlin JAR, npm without type
+> declarations, wrongly tagged macOS wheels, unresolved Swift binary target). 0.2.1
+> rebuilt every wrapper and 0.2.2 repaired the two remaining wheel defects; both
+> are published on every registry. Pin `0.2.2` (or later) for the bindings.
 
 A Rust SDK for the NovelAI image-generation API, with generated bindings for
 Python, TypeScript (Node.js), Kotlin, and Swift.

@@ -1,9 +1,10 @@
 # NovelAI Image SDK
 
-> [!WARNING]
-> 已发布的 0.2.0 包装包是坏的：Kotlin JAR 里没有任何 API 类，npm 包没有类型声明，
-> macOS wheel 的架构标签错误，Swift 包无法解析原生库。在各仓库发布新版本之前，
-> 注册表会继续提供这些 0.2.0 制品；需要可用的绑定请从源码构建。
+> [!NOTE]
+> 0.2.0 的包装包是坏的：Kotlin JAR 里没有任何 API 类、npm 包没有类型声明、
+> macOS wheel 的架构标签错误、Swift 包无法解析原生库。0.2.1 重建了全部包装包，
+> 0.2.2 修掉了剩下两个 wheel 缺陷，两者都已发布到各仓库。请把绑定固定到
+> `0.2.2`（或更高版本）。
 
 NovelAI 图像生成 API 的 Rust SDK，并为 Python、TypeScript（Node.js）、Kotlin、
 Swift 生成绑定。
