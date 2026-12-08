@@ -1,0 +1,19 @@
+[package]
+name = "novelai-image-ffi-c"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "C ABI for novelai-image-sdk (Go, .NET and C++ bindings; not published to crates.io)"
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib", "staticlib"]
+name = "novelai_image_sdk_c"
+
+[dependencies]
+base64 = { workspace = true }
+novelai-image-sdk = { path = "../novelai-image-sdk", version = "0.3.0", features = ["blocking"] }
+serde = { workspace = true }
+serde_json = { workspace = true }

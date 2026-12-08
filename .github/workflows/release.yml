@@ -855,9 +855,142 @@ jobs:
           name: swift
           path: bindings/swift/NovelAIImageSDK.xcframework.zip
 
+  c-native:
+    name: C ABI library (${{ matrix.platform }})
+    needs: [validate, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: win-x64
+          - os: ubuntu-26.04
+            platform: linux-x64
+          - os: ubuntu-26.04-arm
+            platform: linux-arm64
+          - os: macos-26
+            platform: mac-arm64
+          - os: macos-26-intel
+            platform: mac-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-rust
+      - name: Build the C ABI
+        run: cargo build -p novelai-image-ffi-c --release
+      - name: Stage the artifacts
+        shell: bash
+        run: |
+          mkdir -p dist
+          for file in \
+            target/release/novelai_image_sdk_c.dll \
+            target/release/novelai_image_sdk_c.dll.lib \
+            target/release/libnovelai_image_sdk_c.so \
+            target/release/libnovelai_image_sdk_c.dylib
+          do
+            if [ -f "$file" ]; then
+              cp "$file" dist/
+            fi
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: c-native-${{ matrix.platform }}
+          path: dist/
+
+  c-package:
+    name: C ABI packages
+    needs: [validate, c-native]
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: c-native-*
+          path: c-libs
+      - name: Assemble the release assets and the C++ package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.validate.outputs.version }}"
+          mkdir -p dist pkg/include pkg/lib
+          cp -r bindings/cpp/include/. pkg/include/
+          for dir in c-libs/c-native-*; do
+            tag="${dir##*c-native-}"
+            mkdir -p "pkg/lib/$tag"
+            for file in "$dir"/*; do
+              case "$file" in
+                *.dll.lib) extension=lib ;;
+                *.dylib) extension=dylib ;;
+                *.dll) extension=dll ;;
+                *.so) extension=so ;;
+                *) echo "unexpected artifact: $file" >&2; exit 1 ;;
+              esac
+              cp "$file" "dist/novelai_image_sdk_c-${tag}.${extension}"
+              cp "$file" "pkg/lib/$tag/"
+            done
+          done
+          tar -czf "dist/novelai-image-sdk-cpp-${version}.tar.gz" -C pkg .
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: c-packages
+          path: dist/
+
+  csharp:
+    name: .NET package
+    needs: [validate, c-native]
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: c-native-*
+          path: c-libs
+      - name: Lay the native libraries out as .NET runtimes
+        shell: bash
+        run: |
+          set -euo pipefail
+          # .NET calls the macOS runtimes `osx-*`; the C artifacts use `mac-*`.
+          mkdir -p bindings/csharp/native
+          for dir in c-libs/c-native-*; do
+            tag="${dir##*c-native-}"
+            rid="$tag"
+            case "$tag" in
+              mac-*) rid="osx-${tag#mac-}" ;;
+            esac
+            mkdir -p "bindings/csharp/native/$rid"
+            cp "$dir"/* "bindings/csharp/native/$rid/"
+          done
+          find bindings/csharp/native -type f
+      - name: Pack the NuGet package
+        working-directory: bindings/csharp
+        run: dotnet pack src/NovelAiImageSdk -c Release -o dist
+      - name: Publish to NuGet
+        if: needs.validate.outputs.dry_run == 'false'
+        working-directory: bindings/csharp
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "::warning::NUGET_API_KEY is not configured; the package is attached to the GitHub release only"
+            exit 0
+          fi
+          dotnet nuget push dist/*.nupkg \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: csharp-package
+          path: bindings/csharp/dist/*.nupkg
+
   github-release:
     name: GitHub release
-    needs: [validate, test, python-wheels, pypi, npm-publish, maven, swift]
+    needs: [validate, test, python-wheels, pypi, npm-publish, maven, swift, c-package, csharp]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -880,12 +1013,16 @@ jobs:
           if gh release view "v$version" >/dev/null 2>&1; then
             gh release upload "v$version" \
               artifacts/**/*.whl artifacts/**/*.node artifacts/**/*.zip \
+              artifacts/**/*.nupkg artifacts/**/*.tar.gz \
+              artifacts/**/novelai_image_sdk_c-* \
               --clobber
           else
             gh release create "v$version" \
               --title "v$version" \
               --notes-file "release-notes/$version.json" \
-              artifacts/**/*.whl artifacts/**/*.node artifacts/**/*.zip
+              artifacts/**/*.whl artifacts/**/*.node artifacts/**/*.zip \
+              artifacts/**/*.nupkg artifacts/**/*.tar.gz \
+              artifacts/**/novelai_image_sdk_c-*
           fi
       - name: The published artifacts must be reachable
         if: needs.validate.outputs.dry_run == 'false'
@@ -901,6 +1038,11 @@ jobs:
           # whole PR exists to stop.
           assets=(
             "NovelAIImageSDK.xcframework.zip"
+            "NovelAiImageSdk.$version.nupkg"
+            "novelai-image-sdk-cpp-$version.tar.gz"
+            "novelai_image_sdk_c-win-x64.dll"
+            "novelai_image_sdk_c-linux-x64.so"
+            "novelai_image_sdk_c-mac-arm64.dylib"
             "novelai_image_ffi_napi.win32-x64-msvc.node"
             "novelai_image_ffi_napi.linux-x64-gnu.node"
             "novelai_image_ffi_napi.linux-arm64-gnu.node"

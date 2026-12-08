@@ -6,6 +6,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
+Adds Go, .NET and C++ bindings on a shared C ABI.
+
+### Added
+
+- **A C ABI the three new bindings share.** `crates/novelai-image-ffi-c`
+  exports `nai_client_new` / `nai_call` / `nai_buffer_free` /
+  `nai_client_free` over the blocking client. Requests and results are JSON,
+  so no per-language generated glue is needed. UniFFI's three generators pin
+  three different contract versions (0.31 / 0.32 / 0.33), which is why these
+  bindings do not use it.
+- **Go module** `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go`:
+  `purego` (no cgo, cross-compiles like any Go package), typed requests and
+  results, and an automatic download of the matching native library from the
+  GitHub release, verified against a SHA-256 committed to the module.
+  `NOVELAI_SDK_LIBRARY` points at a locally built library instead.
+- **.NET package** `NovelAiImageSdk` (NuGet): P/Invoke over the same ABI,
+  typed models, and `runtimes/<rid>/native/` entries for win-x64, linux-x64,
+  linux-arm64, osx-arm64 and osx-x64.
+- **C++ package**: header-only `novelai/image_sdk.hpp`, the shared libraries
+  and a CMake interface target, attached to the GitHub release as
+  `novelai-image-sdk-cpp-<version>.tar.gz`.
+- The C# project version is now synced by `cargo xtask sync-versions`.
+
+### Changed
+
+- The C ABI, Go module, .NET package and C++ header are gated in the
+  `Bindings` workflow and built for all five release platforms.
+
 ### Fixed
 
 - **The Maven `sources` artifact carried all five native libraries.**

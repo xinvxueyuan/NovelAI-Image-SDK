@@ -73,12 +73,15 @@ BoringSSL 从源码编译，需要：
 | TypeScript / Node.js | 已发布 | `@xinvxueyuan/novelai-image-sdk`（npm） |
 | Kotlin（JVM） | 已发布 | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
 | Swift | 已发布 | `NovelAIImageSDK`（Swift Package / XCFramework） |
-| Go | 不可用 | 无 `bindings/go`；`go get` 失败（没有 `go.mod`） |
-| C# /.NET | 不可用 | 无 `bindings/csharp`；NuGet 上不存在 |
-| C++ | 不可用 | 无 `bindings/cpp`；无 CMake 包 |
+| Go | 已发布 | `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go`（Go module） |
+| C# /.NET | 已发布 | `NovelAiImageSdk`（NuGet） |
+| C++ | 已发布 | `novelai-image-sdk-cpp-<version>.tar.gz`（头文件 + 库 + CMake） |
 
-Go、C#、C++ 包装层在本仓库中没有任何实现——任一个 tag 里都不存在
-`go.mod`、`.csproj` 或 `CMakeLists.txt`——因此无法安装，也不属于本次发布范围。
+Python、Kotlin、Swift 由 [UniFFI](https://github.com/mozilla/uniffi-rs) 生成，
+Node.js 由 [napi-rs](https://napi.rs) 生成。Go、.NET、C++ 共用
+`crates/novelai-image-ffi-c` 的 JSON-over-C-ABI 接口：UniFFI 的三个生成器
+各自锁定不同的契约版本，所以这三种语言改用一套小而稳定的边界。Go 包不需要
+cgo，首次使用时从 release 下载对应原生库；NuGet 包与 C++ 压缩包直接内置库文件。
 
 ## 数据与隐私
 

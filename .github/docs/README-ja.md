@@ -78,13 +78,17 @@ BoringSSL をソースからビルドするため、次が必要です:
 | TypeScript / Node.js | 公開済み | `@xinvxueyuan/novelai-image-sdk`（npm） |
 | Kotlin（JVM） | 公開済み | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
 | Swift | 公開済み | `NovelAIImageSDK`（Swift Package / XCFramework） |
-| Go | 利用不可 | `bindings/go` なし。`go get` は失敗します（`go.mod` がない） |
-| C# /.NET | 利用不可 | `bindings/csharp` なし。NuGet に存在しません |
-| C++ | 利用不可 | `bindings/cpp` なし。CMake パッケージもありません |
+| Go | 公開済み | `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go`（Go モジュール） |
+| C# /.NET | 公開済み | `NovelAiImageSdk`（NuGet） |
+| C++ | 公開済み | `novelai-image-sdk-cpp-<version>.tar.gz`（ヘッダー + ライブラリ + CMake） |
 
-Go・C#・C++ のラッパーは本リポジトリに実装がありません。どのタグにも
-`go.mod`、`.csproj`、`CMakeLists.txt` が存在しないためインストールできず、
-今回のリリース対象外です。
+Python・Kotlin・Swift は [UniFFI](https://github.com/mozilla/uniffi-rs)、
+Node.js は [napi-rs](https://napi.rs) で生成しています。Go・.NET・C++ は
+`crates/novelai-image-ffi-c` の JSON-over-C-ABI を共有します。UniFFI の
+3 つのジェネレーターは契約バージョンが異なるため、この 3 言語は小さく安定した
+境界を使います。Go パッケージは cgo 不要で、初回利用時に対応するネイティブ
+ライブラリをリリースからダウンロードします。NuGet パッケージと C++ アーカイブは
+ライブラリを同梱します。
 
 ## データとプライバシー
 

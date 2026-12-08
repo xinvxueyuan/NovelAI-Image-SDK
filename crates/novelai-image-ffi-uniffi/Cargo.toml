@@ -14,7 +14,7 @@ name = "novelai_image_sdk_ffi"
 
 [dependencies]
 futures-util = { workspace = true }
-novelai-image-sdk = { path = "../novelai-image-sdk", version = "0.2.0" }
+novelai-image-sdk = { path = "../novelai-image-sdk", version = "0.3.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

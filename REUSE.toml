@@ -31,6 +31,11 @@ path = [
   "bindings/kotlin/generated/**",
   "bindings/swift/generated/**",
   "bindings/python/generated/**",
+  "bindings/csharp/**/bin/**",
+  "bindings/csharp/**/obj/**",
+  "bindings/csharp/native/**",
+  "bindings/cpp/build/**",
+  "bindings/cpp/*.exe",
   ".venv-packaging/**",
   ".venv-wheel-test/**",
 ]
@@ -95,6 +100,10 @@ path = [
   "rustfmt.toml",
   "deny.toml",
   "**/Dockerfile",
+  "**/*.csproj",
+  "**/CMakeLists.txt",
+  "**/go.mod",
+  "**/go.sum",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 NovelAI Image SDK contributors"

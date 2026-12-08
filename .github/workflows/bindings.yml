@@ -18,6 +18,50 @@ permissions:
   contents: read
 
 jobs:
+  c-abi:
+    name: C ABI (Go, .NET, C++)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-rust
+      - name: Install build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y cmake nasm libclang-dev
+      - name: Build the C ABI
+        run: cargo build -p novelai-image-ffi-c --release
+      - uses: actions/setup-go@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          go-version: "1.24"
+          cache-dependency-path: bindings/go/go.sum
+      - name: Go
+        working-directory: bindings/go
+        env:
+          NOVELAI_SDK_LIBRARY: ${{ github.workspace }}/target/release/libnovelai_image_sdk_c.so
+        run: |
+          go vet ./...
+          go test ./...
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          dotnet-version: "8.0.x"
+      - name: .NET
+        working-directory: bindings/csharp
+        env:
+          NOVELAI_SDK_LIBRARY: ${{ github.workspace }}/target/release/libnovelai_image_sdk_c.so
+        run: |
+          dotnet build src/NovelAiImageSdk -c Release
+          dotnet run --project tests/SmokeTest -c Release
+      - name: C++
+        env:
+          NOVELAI_SDK_C_LIBRARY: ${{ github.workspace }}/target/release/libnovelai_image_sdk_c.so
+        run: |
+          cmake -S bindings/cpp -B bindings/cpp/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DNOVELAI_SDK_C_LIBRARY="$NOVELAI_SDK_C_LIBRARY" \
+            -DNOVELAI_SDK_BUILD_TESTS=ON
+          cmake --build bindings/cpp/build
+          LD_LIBRARY_PATH="${{ github.workspace }}/target/release" \
+            ctest --test-dir bindings/cpp/build --output-on-failure
+
   uniffi:
     name: UniFFI (${{ matrix.lang }})
     strategy:

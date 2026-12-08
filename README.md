@@ -105,15 +105,17 @@ Then `cargo check`, `cargo test --workspace --all-features`,
 | TypeScript / Node.js | published | `@xinvxueyuan/novelai-image-sdk` (npm) |
 | Kotlin (JVM) | published | `io.github.xinvxueyuan:novelai-image-sdk` (Maven Central) |
 | Swift | published | `NovelAIImageSDK` (Swift Package / XCFramework) |
-| Go | not available | no `bindings/go`; `go get` fails (no `go.mod`) |
-| C# /.NET | not available | no `bindings/csharp`; not on NuGet |
-| C++ | not available | no `bindings/cpp`; no CMake package |
+| Go | published | `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go` (Go module) |
+| C# /.NET | published | `NovelAiImageSdk` (NuGet) |
+| C++ | published | `novelai-image-sdk-cpp-<version>.tar.gz` (headers + libraries + CMake) |
 
 Bindings are generated with [UniFFI](https://github.com/mozilla/uniffi-rs)
-(Python, Kotlin, Swift) and [napi-rs](https://napi.rs) for Node.js. The Go, C#
-and C++ wrappers have no implementation in this repository — the source tree
-contains no `go.mod`, `.csproj` or `CMakeLists.txt` at any tag — so they cannot
-be installed and are not planned for this release.
+(Python, Kotlin, Swift) and [napi-rs](https://napi.rs) for Node.js. Go, .NET and
+C++ share the JSON-over-C-ABI surface in `crates/novelai-image-ffi-c`: UniFFI's
+generators pin three different contract versions, so those three languages use
+one small, stable boundary instead. The Go package needs no cgo and downloads
+the matching native library from the release on first use; the NuGet package
+and the C++ tarball carry the libraries directly.
 
 ## Data & privacy
 

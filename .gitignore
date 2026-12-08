@@ -8,8 +8,10 @@ bindings/*/__pycache__/
 bindings/node/*.node
 bindings/node/npm/
 bindings/swift/*.xcframework/
-bindings/dotnet/bin/
-bindings/dotnet/obj/
+bindings/csharp/**/bin/
+bindings/csharp/**/obj/
+bindings/csharp/native/
+bindings/cpp/smoke.exe
 bindings/go/internal/nativelib/*/*.a
 bindings/go/internal/nativelib/*/*.lib
 bindings/cpp/build/
@@ -63,3 +65,5 @@ bindings/kotlin/src/main/resources/*/
 maven-dry-run/
 bindings/kotlin/.gradle/
 bindings/kotlin/.kotlin/
+
+bindings/csharp/dist/

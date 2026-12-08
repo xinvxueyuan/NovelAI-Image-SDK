@@ -31,6 +31,10 @@ crates/novelai-image-sdk/       # the published core crate (MIT, no uniffi)
   src/blocking.rs               # feature `blocking`: sync facade (Go/C++)
 crates/novelai-image-ffi-uniffi/  # UniFFI boundary (publish = false)
 crates/novelai-image-ffi-napi/    # napi-rs boundary (publish = false)
+crates/novelai-image-ffi-c/       # C ABI shared by Go, .NET and C++ (publish = false)
+bindings/go/                      # purego module; no cgo
+bindings/csharp/                  # NuGet package with runtimes/<rid>/native
+bindings/cpp/                     # header-only wrapper + CMake interface target
 tools/xtask/                    # live-spike, fixtures, bindings, version sync
 fixtures/golden/                # generated from the Python reference; committed
 scripts/gen_fixtures.py         # regenerates them
@@ -72,6 +76,10 @@ scripts/gen_fixtures.py         # regenerates them
     below 500 lines (`scripts/check-file-length.mjs`).
 12. **`rust-version`, the `rust-toolchain.toml` channel and `clippy.toml` msrv
     move together.** Change all three in the same commit.
+13. **Go, .NET and C++ go through `novelai-image-ffi-c`.** UniFFI's generators
+    pin three different contract versions, so those bindings use the JSON C ABI.
+    Do not hand-roll a second conversion layer in a binding; add the method to
+    the C facade and call it from all three.
 
 ## Common commands
 

@@ -134,6 +134,11 @@ pub fn sync_versions(check_only: bool) -> anyhow::Result<()> {
             "releases/download/v{version}/",
             "swift",
         ),
+        (
+            "bindings/csharp/src/NovelAiImageSdk/NovelAiImageSdk.csproj",
+            "<Version>{version}</Version>",
+            "csharp",
+        ),
     ];
 
     let mut stale = Vec::new();

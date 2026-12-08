@@ -213,7 +213,30 @@ credential at all.
 | `*.node` addons, six packages | `npm` → `npm-publish` | npm (trusted publishing, staged for review) |
 | Kotlin JAR + natives | `kotlin` / `kotlin-native` → `maven` | Maven Central (uploads, then releases via the Portal) |
 | `NovelAIImageSDK.xcframework.zip` | `swift` | GitHub release; the checksum goes into `bindings/swift/Package.swift` |
+| `NovelAiImageSdk.<version>.nupkg` | `csharp` | NuGet (needs `NUGET_API_KEY`; otherwise attached to the release) |
+| `novelai-image-sdk-cpp-<version>.tar.gz`, `novelai_image_sdk_c-*` | `c-package` | GitHub release |
+| Go module | tag `bindings/go/vX.Y.Z` | proxy.golang.org (see below) |
 | Release notes | `github-release` | GitHub release |
+
+### The Go module tag comes after the release
+
+The Go package downloads `novelai_image_sdk_c-<platform>` from the GitHub
+release on first use and verifies it against `bindings/go/checksums.json`.
+Those libraries are not bit-reproducible, so the checksums cannot be committed
+before the tag exists. After `github-release` finishes:
+
+```bash
+gh release download "vX.Y.Z" --pattern 'novelai_image_sdk_c-*' -D /tmp/nai-c
+cd /tmp/nai-c && sha256sum novelai_image_sdk_c-* > /tmp/nai-c/checksums
+# map each asset to its platform tag in bindings/go/checksums.json
+cd -
+git commit -s -m "🔖 chore(go): pin the X.Y.Z native checksums"
+git tag -s bindings/go/vX.Y.Z -m "bindings/go/vX.Y.Z"
+git push origin main bindings/go/vX.Y.Z
+```
+
+The module tag does not have to point at the release commit; it only has to
+contain the checksums for the assets that release published.
 
 ### Known gaps
 
