@@ -22,8 +22,9 @@ class NativeSmokeTest {
             models.all { it.id.isNotBlank() && it.ucPresets.isNotEmpty() },
             "a model entry failed to decode",
         )
-        // Argon2id produces a fixed-length derived key; this asserts the FFI
-        // round-trip, not a magic number.
+        // 64 is the contract, not a magic number: `ARGON2_HASH_LEN` in
+        // `crates/novelai-image-sdk/src/auth.rs` fixes the derived key length,
+        // and a shorter result means the FFI round-trip lost bytes.
         assertEquals(
             64,
             deriveAccessKey("user@example.com", "hunter2").length,
