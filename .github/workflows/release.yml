@@ -637,6 +637,7 @@ jobs:
           done
           test "$missing" -eq 0
       - name: Publish to Maven Central
+        id: publish
         working-directory: bindings/kotlin
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
@@ -649,7 +650,48 @@ jobs:
           # variable must be *absent* for a real publish: setting it to the
           # Central URL selects the unauthenticated local repository branch.
           MAVEN_CENTRAL_URL: ${{ needs.validate.outputs.dry_run == 'true' && format('file://{0}/maven-dry-run', github.workspace) || '' }}
-        run: gradle publish --no-daemon
+        # Every other registry treats a rerun of an immutable version as a
+        # no-op; Gradle does not, and fails on the duplicate upload. A rerun is
+        # still the documented repair path when the Portal hand-off died after
+        # a successful upload, so distinguish the two states:
+        #
+        #   POM visible on repo1  -> uploaded *and* released; nothing to do.
+        #   upload failed, POM shows up moments later -> the transfer landed,
+        #   so continue to the Portal hand-off instead of failing the repair.
+        run: |
+          set -uo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts | head -1)"
+          test -n "$version"
+          url="https://repo1.maven.org/maven2/io/github/xinvxueyuan/novelai-image-sdk/${version}/novelai-image-sdk-${version}.pom"
+          # Empty in a dry run, which writes to a local directory instead.
+          released() {
+            [ -z "${MAVEN_CENTRAL_URL:-}" ] && curl -fsS -o /dev/null "$url"
+          }
+          if released; then
+            echo "novelai-image-sdk:${version} is already on Maven Central"
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if gradle publish --no-daemon; then
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning::gradle publish failed; checking whether the upload landed anyway"
+          # repo1 mirrors the deployment a few minutes after Central accepts
+          # it, so poll instead of trusting a single immediate request.
+          for attempt in 1 2 3 4 5 6; do
+            if released; then
+              # Central already serves the version, so the deployment was
+              # transferred and released at some point; re-posting it to the
+              # Portal would only fail as a duplicate.
+              echo "the artifacts are already on Central; skipping the Portal hand-off"
+              echo "already_published=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "attempt $attempt: not visible yet; waiting"
+            sleep 20
+          done
+          exit 1
       # Central verifies each `.asc` by looking the signing key up on a public
       # keyserver. Signing locally is not enough: a key that was never
       # published fails the check with "Could not find a public key by the key
@@ -701,7 +743,7 @@ jobs:
       # Central once validation passes, which is the whole point of a tag. The
       # same namespace must come from the account that minted the token.
       - name: Hand the deployment to the Central Publisher Portal
-        if: needs.validate.outputs.dry_run == 'false'
+        if: needs.validate.outputs.dry_run == 'false' && steps.publish.outputs.already_published != 'true'
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}

@@ -68,6 +68,19 @@ worth knowing before touching it:
   <https://www.npmjs.com/package/@xinvxueyuan/novelai-image-sdk> → Staged
   Packages. That is the point: the account keeps 2FA enforced and CI holds no
   long-lived credential.
+- **Approve staged packages in version order.** An approval publishes the
+  version *and* moves the `latest` tag to it, so approving 0.2.1 after 0.2.2
+  has shipped quietly points `npm i @xinvxueyuan/novelai-image-sdk` back at the
+  older build. If that happens, move the tag back with a logged-in CLI:
+
+  ```bash
+  for p in '' -win32-x64-msvc -linux-x64-gnu -linux-arm64-gnu -darwin-arm64 -darwin-x64; do
+    npm dist-tag add "@xinvxueyuan/novelai-image-sdk$p@X.Y.Z" latest
+  done
+  ```
+
+  Trusted publishing cannot do this: `npm dist-tag` needs a granular token, so
+  the workflow cannot repair it automatically.
 
 Register a trusted publisher for **each of the six packages** (the root package
 and the five platform packages), all pointing at the same place:
