@@ -6,6 +6,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-08
+
+Repairs the two wheel defects 0.2.1 published.
+
+### Fixed
+
+- **The macOS wheels were tagged with the runner's OS, not the deployment
+  target.** `platform.mac_ver()` reports `26.0` on the `macos-26` runner, so
+  0.2.1 shipped `macosx_26_0_arm64` / `macosx_26_0_x86_64` wheels: pip on
+  macOS 12–25 could not install them, even though the dylibs declare `minos`
+  11.0 (arm64) and 10.12 (x86_64). The tag is now `macosx_11_0_<arch>`, the
+  minimum the Rust build targets.
+- **The wheel carried a second, ABI-specific copy of the native library.** The
+  cdylib is a ctypes target, but `bdist_wheel`'s internal rebuild dropped a
+  `novelai_image_sdk_ffi.<abi>.so` / `.pyd` at the wheel root. It doubled the
+  wheel size, shadowed the generated Python module, and contradicted the
+  `py3-none` tag. Only the package-internal `.dylib` / `.dll` / `.so` ships
+  now, and the publish job fails if a top-level native artifact reappears.
+
 ## [0.2.1] - 2026-12-08
 
 Republishes every wrapper with the fixes that make the 0.2.0 artifacts usable.

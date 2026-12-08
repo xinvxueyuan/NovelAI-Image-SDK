@@ -9,9 +9,11 @@ Two details matter:
   cdylib is built for the runner's own architecture, so the tag must name that
   architecture (`arm64` / `x86_64`). `macosx_*_universal2` on a thin binary
   crashes on import on the other architecture.
-* The minor version is pinned. `platform.mac_ver()` reports the *build host*
-  (e.g. `26.0`), which would make pip refuse the wheel on every older macOS;
-  and any macOS >= 11 tag must use minor `0`, because `packaging.tags` only
+* The version is the deployment target the Rust build produced, not the OS of
+  the runner. `platform.mac_ver()` on a `macos-26` runner reports `26.0`, and a
+  `macosx_26_0_*` tag would tell pip that the wheel is unusable on macOS 12–25
+  even though the dylib declares `minos` 11.0 (arm64) / 10.12 (x86_64).
+* Any macOS >= 11 tag must use minor `0`, because `packaging.tags` only
   generates `macosx_<major>_0_*` for those versions.
 """
 
@@ -30,9 +32,4 @@ def macos_arch_tag() -> str | None:
         return None
     machine = platform.machine().lower()
     arch = "arm64" if machine in {"arm64", "aarch64"} else "x86_64"
-    major = MACOS_MIN_VERSION[0]
-    try:
-        major = max(major, int(platform.mac_ver()[0].split(".")[0]))
-    except (AttributeError, IndexError, ValueError):
-        major = MACOS_MIN_VERSION[0]
-    return f"macosx_{major}_0_{arch}"
+    return f"macosx_{MACOS_MIN_VERSION[0]}_0_{arch}"

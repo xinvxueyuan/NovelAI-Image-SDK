@@ -14,7 +14,7 @@ plugins {
 
 group = "io.github.xinvxueyuan"
 // Kept in step with Cargo.toml by `cargo xtask sync-versions`.
-version = "0.2.1"
+version = "0.2.2"
 
 repositories {
     mavenCentral()

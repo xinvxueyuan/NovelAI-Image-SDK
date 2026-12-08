@@ -268,6 +268,16 @@ jobs:
               if not (has_module and has_native):
                   print(f"::error::{path} is missing the module or the native library", file=sys.stderr)
                   failed = True
+              # The cdylib belongs inside the package. A copy at the wheel root
+              # is built for one CPython ABI (the wheel says py3-none) and it
+              # shadows the generated Python module on import.
+              stray = [
+                  n for n in names
+                  if "/" not in n and n.endswith((".so", ".pyd", ".dylib", ".dll"))
+              ]
+              if stray:
+                  print(f"::error::{path} has a top-level native artifact: {stray}", file=sys.stderr)
+                  failed = True
           sys.exit(1 if failed else 0)
           PY
           ls -la dist/

@@ -52,22 +52,25 @@ def copy_generated_module() -> None:
     shutil.copyfile(source, PACKAGE / source.name)
 
 
-def place_library(build_lib: Path, announce=None) -> None:
+def place_library(build_lib: Path, announce=None, required: bool = True) -> None:
     """Move the compiled cdylib next to the generated module."""
     announce = announce or (lambda message: None)
     destination = build_lib / "novelai_image_sdk"
     destination.mkdir(parents=True, exist_ok=True)
+    target = destination / f"{LIB_STEM}{LIB_SUFFIX}"
 
     moved = False
     for candidate in build_lib.glob(f"{LIB_STEM}.*"):
         if candidate.is_file():
-            target = destination / f"{LIB_STEM}{LIB_SUFFIX}"
             shutil.copyfile(candidate, target)
             candidate.unlink()
             announce(f"placed {target}")
             moved = True
 
-    if not moved:
+    # `build_ext` runs more than once per wheel (once from `run`, once from
+    # `bdist_wheel`'s internal `build`), so an earlier pass may already have
+    # moved the artifact. Only complain when nothing was ever placed.
+    if not moved and not target.exists() and required:
         raise SystemExit(
             f"the compiled {LIB_STEM} library was not found in {build_lib}; "
             "the wheel would be unusable"
@@ -103,6 +106,20 @@ class CompileWheel(bdist_wheel):
         self.run_command("build_py")
         place_library(Path(self.get_finalized_command("build").build_lib), self.announce)
         super().run()
+
+    def run_command(self, command: str) -> None:
+        """Place the cdylib again after any build that rewrites it.
+
+        `bdist_wheel.run()` calls `build`, which re-runs `build_ext` and drops
+        `novelai_image_sdk_ffi.<abi>.so` / `.pyd` at the wheel root again. That
+        stray file is a CPython-ABI artifact (the wheel advertises `py3-none`)
+        and it shadows the generated `novelai_image_sdk_ffi` module, so remove
+        it before `install` copies the tree into the wheel.
+        """
+        super().run_command(command)
+        if command in {"build", "build_ext"}:
+            build_lib = Path(self.get_finalized_command("build").build_lib)
+            place_library(build_lib, self.announce, required=False)
 
 
 copy_generated_module()
