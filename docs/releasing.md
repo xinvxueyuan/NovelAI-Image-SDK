@@ -16,6 +16,7 @@ them exist, so set them up before the first tag.
 | PyPI | Trusted Publishing (no secret) | Add a trusted publisher on PyPI: owner `xinvxueyuan`, repository `NovelAI-Image-SDK`, workflow `release.yml`, environment `release` |
 | npm | Trusted Publishing (no secret) | See [npm trusted publishing](#npm-trusted-publishing) below |
 | Maven Central | `MAVEN_CENTRAL_USERNAME` / `MAVEN_CENTRAL_PASSWORD` | Central Portal token; the Gradle publish task reads these |
+| NuGet | `NUGET_USER` (trusted publishing) or `NUGET_API_KEY` | See [NuGet](#nuget) below |
 | GitHub | `GITHUB_TOKEN` | Automatic; the release job needs `contents: write` |
 
 The `crate` job uses the `release` environment, so a required reviewer can gate
@@ -81,6 +82,25 @@ worth knowing before touching it:
 
   Trusted publishing cannot do this: `npm dist-tag` needs a granular token, so
   the workflow cannot repair it automatically.
+
+### NuGet
+
+The `csharp` job prefers NuGet trusted publishing: it exchanges the workflow's
+OIDC token for a short-lived key with `NuGet/login`, which needs no stored
+credential. Configure a policy at
+<https://www.nuget.org/account/trustedpublishing> with:
+
+| Field | Value |
+|---|---|
+| Policy owner | `xinvxueyuan` |
+| Repository | `xinvxueyuan/NovelAI-Image-SDK` |
+| Workflow file | `release.yml` |
+| Environment | *(empty — the job does not declare one)* |
+
+Then store the NuGet account name as the `NUGET_USER` secret. A long-lived
+`NUGET_API_KEY` also works and is used when no policy is configured; without
+either, the job still packs the package and attaches it to the GitHub release,
+with a warning that NuGet was skipped.
 
 Register a trusted publisher for **each of the six packages** (the root package
 and the five platform packages), all pointing at the same place:

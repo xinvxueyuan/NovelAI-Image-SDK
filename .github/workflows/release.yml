@@ -942,8 +942,20 @@ jobs:
     name: .NET package
     needs: [validate, c-native]
     runs-on: ubuntu-26.04
+    # Either credential works: a NuGet trusted-publishing policy (OIDC, no
+    # secret) or a long-lived NUGET_API_KEY. The policy wins when both exist.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      NUGET_USER: ${{ secrets.NUGET_USER }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: nuget
+        if: needs.validate.outputs.dry_run == 'false' && env.NUGET_USER != ''
+        with:
+          user: ${{ env.NUGET_USER }}
       - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
         with:
           dotnet-version: "8.0.x"
@@ -974,10 +986,10 @@ jobs:
         if: needs.validate.outputs.dry_run == 'false'
         working-directory: bindings/csharp
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY || secrets.NUGET_API_KEY }}
         run: |
           if [ -z "$NUGET_API_KEY" ]; then
-            echo "::warning::NUGET_API_KEY is not configured; the package is attached to the GitHub release only"
+            echo "::warning::neither a NuGet trusted-publishing policy nor NUGET_API_KEY is configured; the package is attached to the GitHub release only"
             exit 0
           fi
           dotnet nuget push dist/*.nupkg \
