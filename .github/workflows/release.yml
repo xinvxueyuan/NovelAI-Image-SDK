@@ -391,12 +391,13 @@ jobs:
         shell: bash
         # `napi create-npm-dirs` happily makes five packages; an empty one
         # installs cleanly and then throws "No native addon" at first use.
+        # The directories are named by platform suffix, not by package name.
         run: |
           set -euo pipefail
           missing=0
           for suffix in win32-x64-msvc linux-x64-gnu linux-arm64-gnu darwin-arm64 darwin-x64; do
-            if ! compgen -G "npm/novelai-image-sdk-$suffix/*.node" >/dev/null; then
-              echo "::error::npm/novelai-image-sdk-$suffix has no .node file"
+            if ! compgen -G "npm/$suffix/*.node" >/dev/null; then
+              echo "::error::npm/$suffix has no .node file"
               missing=1
             fi
           done
