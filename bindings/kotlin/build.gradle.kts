@@ -52,7 +52,13 @@ sourceSets {
 // ships a JAR containing only NativeLoader — which is exactly what 0.2.0 did.
 tasks.named("compileKotlin") {
     doFirst {
-        val sources = file("generated").walkTopDown().filter { it.extension == "kt" }.toList()
+        // Distinct messages for "directory missing" (the git-ignored case) and
+        // "present but not generated", so the fix is obvious either way.
+        val generated = file("generated")
+        check(generated.isDirectory) {
+            "generated/ does not exist. Run `cargo run -p xtask -- bindings --language kotlin`."
+        }
+        val sources = generated.walkTopDown().filter { it.extension == "kt" }.toList()
         check(sources.isNotEmpty()) {
             "generated/ has no .kt files. Run `cargo run -p xtask -- bindings --language kotlin` " +
                 "before building or publishing; a JAR without it has no API classes."

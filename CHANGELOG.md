@@ -36,12 +36,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   was actually built.
 - **The Swift package declared a checksum of zeros and an unused binary
   target.** SwiftPM refuses to fetch a binary target whose checksum does not
-  match, and the target was never linked, so every symbol was undefined. The
-  checksum is now the real one and the Swift target depends on it; the release
-  job verifies both before publishing.
-- **The README advertised Go, C# and C++ bindings that do not exist.** No
-  `bindings/go`, `bindings/csharp` or `bindings/cpp` directory exists and
-  nothing is published for them; the tables now mark them “planned”.
+  match, and no target depended on the library, so every `uniffi_*` symbol was
+  undefined. The checksum is now the real one, `NovelAIImageSDK` depends on
+  `NovelAIImageSDKRust`, the iOS platform declaration is gone (the XCFramework
+  is macOS-only), and the release repacks the archive deterministically and
+  verifies URL + checksum before publishing.
+- **The README advertised Go, C# and C++ bindings that do not exist.** Every
+  tag lacks a `go.mod`, a `.csproj` and a `CMakeLists.txt`; `go get` fails on
+  both the root module and `/bindings/go`, and NuGet has no
+  `NovelAI.Image.Sdk`. The tables now say “not available” with the reason.
 - **Maven Central never received a release.** The Gradle publication PUTs the
   artifacts to the OSSRH-compatible endpoint, which only stores them in an
   implicitly created staging repository: Gradle's `maven-publish` sends no

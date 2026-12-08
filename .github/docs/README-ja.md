@@ -1,5 +1,12 @@
 # NovelAI Image SDK
 
+> [!WARNING]
+> 公開済みの 0.2.0 パッケージには不具合があります。Kotlin の JAR には API クラスが
+> 含まれず、npm パッケージには型定義がなく、macOS の wheel はアーキテクチャの
+> タグが誤り、Swift パッケージはネイティブライブラリを解決できません。各
+> レジストリが新しいリリースを配信するまで 0.2.0 の成果物が提供され続けるため、
+> 動作するバインディングが必要な場合はソースからビルドしてください。
+
 NovelAI 画像生成 API の Rust SDK です。Python、TypeScript（Node.js）、Kotlin、
 Swift 向けのバインディングを生成します。
 
@@ -69,11 +76,15 @@ BoringSSL をソースからビルドするため、次が必要です:
 |---|---|---|
 | Python | 公開済み | `novelai-image-sdk`（PyPI） |
 | TypeScript / Node.js | 公開済み | `@xinvxueyuan/novelai-image-sdk`（npm） |
-| Kotlin（JVM/Android） | 公開済み | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
+| Kotlin（JVM） | 公開済み | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
 | Swift | 公開済み | `NovelAIImageSDK`（Swift Package / XCFramework） |
-| Go | 計画中 | — |
-| C# /.NET | 計画中 | — |
-| C++ | 計画中 | — |
+| Go | 利用不可 | `bindings/go` なし。`go get` は失敗します（`go.mod` がない） |
+| C# /.NET | 利用不可 | `bindings/csharp` なし。NuGet に存在しません |
+| C++ | 利用不可 | `bindings/cpp` なし。CMake パッケージもありません |
+
+Go・C#・C++ のラッパーは本リポジトリに実装がありません。どのタグにも
+`go.mod`、`.csproj`、`CMakeLists.txt` が存在しないためインストールできず、
+今回のリリース対象外です。
 
 ## データとプライバシー
 

@@ -148,6 +148,13 @@ jobs:
           - os: macos-26
             runs-on: macos-26
             container: ""
+          # Intel Macs are a supported Swift target, but without this entry
+          # they have no wheel at all: each macOS job tags the wheel with its
+          # own architecture, so arm64 alone leaves x86_64 Macs unable to
+          # install from PyPI.
+          - os: macos-26-intel
+            runs-on: macos-26-intel
+            container: ""
     runs-on: ${{ matrix.runs-on }}
     container: ${{ matrix.container || null }}
     steps:
@@ -379,6 +386,21 @@ jobs:
             fi
           done
           ls -R npm | head -30
+      - name: Every platform package must carry its addon
+        working-directory: bindings/node
+        shell: bash
+        # `napi create-npm-dirs` happily makes five packages; an empty one
+        # installs cleanly and then throws "No native addon" at first use.
+        run: |
+          set -euo pipefail
+          missing=0
+          for suffix in win32-x64-msvc linux-x64-gnu linux-arm64-gnu darwin-arm64 darwin-x64; do
+            if ! compgen -G "npm/novelai-image-sdk-$suffix/*.node" >/dev/null; then
+              echo "::error::npm/novelai-image-sdk-$suffix has no .node file"
+              missing=1
+            fi
+          done
+          test "$missing" -eq 0
       - name: Pack the tarballs
         working-directory: bindings/node
         run: |
@@ -565,25 +587,15 @@ jobs:
         run: |
           # A JAR without `generated/` contains only NativeLoader and no API —
           # which is exactly what 0.2.0 published. Fail here, not on Maven.
-          if ! ls generated/*.kt generated/**/*.kt >/dev/null 2>&1; then
+          # UniFFI writes into the package path (`generated/io/github/…`) when a
+          # package name is configured and into the root otherwise, so look
+          # recursively instead of assuming a depth. `ls generated/*.kt` and Bash
+          # globstar are both wrong for the nested layout.
+          if [ -z "$(find generated -name '*.kt' -print -quit 2>/dev/null)" ]; then
             echo "::error::generated/ has no Kotlin sources; the JAR would have no API"
             exit 1
           fi
           find generated -name '*.kt'
-      - name: Every platform tag NativeLoader asks for must be present
-        shell: bash
-        working-directory: bindings/kotlin/src/main/resources
-        run: |
-          # Keep in step with `platformTag()` in NativeLoader.kt and the
-          # `kotlin-native` matrix above.
-          missing=0
-          for tag in linux-x64 linux-arm64 mac-arm64 mac-x64 win-x64; do
-            if [ -z "$(ls -A "$tag" 2>/dev/null)" ]; then
-              echo "::error::no native library for $tag; the JAR cannot load there"
-              missing=1
-            fi
-          done
-          test "$missing" -eq 0
       - name: Flatten the native resources
         working-directory: bindings/kotlin/src/main/resources
         run: |
@@ -597,6 +609,22 @@ jobs:
             rm -rf "$dir"
           done
           ls -R .
+      - name: Every platform tag NativeLoader asks for must be present
+        shell: bash
+        # After flattening, so the check reads the layout the JAR will have.
+        # A check before the move sees only `kotlin-native-*/` and always fails.
+        working-directory: bindings/kotlin/src/main/resources
+        run: |
+          # Keep in step with `platformTag()` in NativeLoader.kt and the
+          # `kotlin-native` matrix above.
+          missing=0
+          for tag in linux-x64 linux-arm64 mac-arm64 mac-x64 win-x64; do
+            if [ -z "$(ls -A "$tag" 2>/dev/null)" ]; then
+              echo "::error::no native library for $tag; the JAR cannot load there"
+              missing=1
+            fi
+          done
+          test "$missing" -eq 0
       - name: Publish to Maven Central
         working-directory: bindings/kotlin
         env:
@@ -706,14 +734,16 @@ jobs:
         run: |
           echo "Building the macOS XCFramework only. iOS needs BoringSSL"
           echo "cross-compiled for the iOS SDKs, which btls-sys does not do yet."
-          # The package declares only macOS for the same reason; a `.iOS(.v15)`
-          # entry would advertise a platform the XCFramework cannot serve.
+          # `Package.swift` declares only macOS for the same reason; adding
+          # `.iOS(...)` back would advertise a platform this XCFramework cannot
+          # serve, and every iOS build would fail at link time.
       - name: Generate the Swift binding
         run: cargo run -p xtask -- bindings --language swift --release
       - name: Build the static libraries
         run: |
-          # macOS (arm64 + x86_64) for the SwiftPM binary target, plus iOS for
-          # applications that embed the SDK.
+          # macOS arm64 + x86_64, combined into one universal static library
+          # for the SwiftPM binary target. iOS is out of scope until btls-sys
+          # can cross-compile BoringSSL for the iOS SDKs.
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
             rustup target add "$target"
             cargo build -p novelai-image-ffi-uniffi --release --target "$target"
@@ -722,7 +752,15 @@ jobs:
       - name: Assemble the XCFramework
         run: |
           xcodebuild -create-xcframework             -library target/universal-macos.a             -headers bindings/swift/generated             -output bindings/swift/NovelAIImageSDK.xcframework
-          cd bindings/swift && zip -qr NovelAIImageSDK.xcframework.zip NovelAIImageSDK.xcframework
+          cd bindings/swift
+          # Deterministic archive: `zip` stores mtimes and file order, so the
+          # same binary produced a different checksum on every run. A pinned
+          # timestamp plus a sorted file list makes a rerun reproduce the
+          # checksum in Package.swift instead of deadlocking the release.
+          find NovelAIImageSDK.xcframework -exec touch -t 198001010000 {} +
+          find NovelAIImageSDK.xcframework -type f | LC_ALL=C sort \
+            | TZ=UTC zip -qX -@ NovelAIImageSDK.xcframework.zip
+          ls -l NovelAIImageSDK.xcframework.zip
       - name: Print the checksum for Package.swift
         id: checksum
         working-directory: bindings/swift
@@ -792,13 +830,27 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ needs.validate.outputs.version }}"
-          for asset in \
-            NovelAIImageSDK.xcframework.zip \
-            novelai_image_ffi_napi.win32-x64-msvc.node \
-            "novelai_image_sdk-$version-py3-none-win_amd64.whl"
+          # Every asset that shipped broken in 0.2.0, plus the rest: a release
+          # that succeeds while a binding 404s is the exact failure mode this
+          # whole PR exists to stop.
+          assets=(
+            "NovelAIImageSDK.xcframework.zip"
+            "novelai_image_ffi_napi.win32-x64-msvc.node"
+            "novelai_image_ffi_napi.linux-x64-gnu.node"
+            "novelai_image_ffi_napi.linux-arm64-gnu.node"
+            "novelai_image_ffi_napi.darwin-arm64.node"
+            "novelai_image_ffi_napi.darwin-x64.node"
+          )
+          for platform in win_amd64 macosx_11_0_arm64 macosx_11_0_x86_64 manylinux_2_28_x86_64; do
+            assets+=("novelai_image_sdk-$version-py3-none-$platform.whl")
+          done
+          for asset in "${assets[@]}"
           do
             url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/${asset}"
-            code="$(curl -sSL -o /dev/null -w '%{http_code}' "$url")"
+            # Bounded: a stalled response must not hold the last job open until
+            # the runner timeout, after every registry has already published.
+            code="$(curl -sSL --connect-timeout 10 --max-time 60 \
+              -o /dev/null -w '%{http_code}' "$url")"
             echo "$asset -> HTTP $code"
             test "$code" = "200"
           done

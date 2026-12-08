@@ -14,7 +14,16 @@ class NativeSmokeTest {
         NativeLoader.load()
 
         assertTrue(version().isNotBlank(), "version() must not be blank")
-        assertEquals(15, listModels().size, "the model catalog is truncated")
+        // The exact size changes whenever NovelAI adds a model; what must hold
+        // is that the catalog decodes and every entry is usable.
+        val models = listModels()
+        assertTrue(models.isNotEmpty(), "the model catalog is empty")
+        assertTrue(
+            models.all { it.id.isNotBlank() && it.ucPresets.isNotEmpty() },
+            "a model entry failed to decode",
+        )
+        // Argon2id produces a fixed-length derived key; this asserts the FFI
+        // round-trip, not a magic number.
         assertEquals(
             64,
             deriveAccessKey("user@example.com", "hunter2").length,

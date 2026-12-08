@@ -39,11 +39,19 @@ not built yet, so the package declares no iOS platform).
 
 SwiftPM installs git packages from the **repository root**, but this manifest
 lives in `bindings/swift/`, so a plain `.package(url:)` will not find it. Use a
-path dependency from a checkout, or copy `Package.swift` and `generated/` into
-your own package and point `path:` at them.
+path dependency from a checkout.
 
-Building from source requires running `cargo xtask bindings --language swift`
-and `cargo build -p novelai-image-ffi-uniffi --release` first.
+`generated/` is not committed (it is UniFFI output), so a path dependency only
+works after generating it. From the repository root:
+
+```bash
+cargo xtask bindings --language swift   # writes bindings/swift/generated/
+```
+
+That step also needs the published XCFramework for its `NovelAIImageSDKRust`
+binary target; without network access, build it locally with
+`cargo build -p novelai-image-ffi-uniffi --release` and point `Package.swift`
+at a `path:` binary target instead of `url:`.
 
 ## Transport
 

@@ -104,15 +104,17 @@ Then `cargo check`, `cargo test --workspace --all-features`,
 |---|---|---|
 | Python | published | `novelai-image-sdk` (PyPI) |
 | TypeScript / Node.js | published | `@xinvxueyuan/novelai-image-sdk` (npm) |
-| Kotlin (JVM/Android) | published | `io.github.xinvxueyuan:novelai-image-sdk` (Maven Central) |
+| Kotlin (JVM) | published | `io.github.xinvxueyuan:novelai-image-sdk` (Maven Central) |
 | Swift | published | `NovelAIImageSDK` (Swift Package / XCFramework) |
-| Go | planned | — |
-| C# /.NET | planned | — |
-| C++ | planned | — |
+| Go | not available | no `bindings/go`; `go get` fails (no `go.mod`) |
+| C# /.NET | not available | no `bindings/csharp`; not on NuGet |
+| C++ | not available | no `bindings/cpp`; no CMake package |
 
 Bindings are generated with [UniFFI](https://github.com/mozilla/uniffi-rs)
 (Python, Kotlin, Swift) and [napi-rs](https://napi.rs) for Node.js. The Go, C#
-and C++ targets are not implemented yet; nothing is published for them.
+and C++ wrappers have no implementation in this repository — the source tree
+contains no `go.mod`, `.csproj` or `CMakeLists.txt` at any tag — so they cannot
+be installed and are not planned for this release.
 
 ## Data & privacy
 

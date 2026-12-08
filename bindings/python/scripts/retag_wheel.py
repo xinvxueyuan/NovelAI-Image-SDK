@@ -17,23 +17,15 @@ the release workflow runs `auditwheel repair` afterwards.
 
 from __future__ import annotations
 
-import platform
 import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from platform_tag import macos_arch_tag
+
 DIST = Path(__file__).resolve().parent.parent / "dist"
-
-
-def macos_arch_tag() -> str | None:
-    """The macOS platform tag matching the binary this build produced."""
-    if sys.platform != "darwin":
-        return None
-    machine = platform.machine().lower()
-    arch = "arm64" if machine in {"arm64", "aarch64"} else "x86_64"
-    version = platform.mac_ver()[0] or "11.0"
-    major, minor = (version.split(".") + ["0"])[:2]
-    return f"macosx_{major}_{minor}_{arch}"
 
 
 def retag(wheel: Path) -> int:

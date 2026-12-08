@@ -12,13 +12,18 @@ artifact into the package directory.
 
 from __future__ import annotations
 
-import platform
 import shutil
 import sys
 from pathlib import Path
 
 from setuptools import setup
 from setuptools_rust import RustExtension
+
+# setuptools imports this file without necessarily putting `bindings/python` on
+# `sys.path`, so make the sibling helper importable before using it.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from platform_tag import macos_arch_tag
 
 try:
     from wheel.bdist_wheel import bdist_wheel
@@ -70,12 +75,12 @@ def place_library(build_lib: Path, announce=None) -> None:
 
 
 class CompileWheel(bdist_wheel):
-    """Place the cdylib inside the package once build_ext has run.
+    r"""Place the cdylib inside the package once build_ext has run.
 
     Also declares the wheel platform-independent: the extension is a plain
     cdylib loaded through ctypes, not a CPython extension module, so one wheel
     per OS/arch works for every Python 3 version. That is what lets
-    \`auditwheel\`/\`delocate\`/\`delvewheel\` retag it (see the release workflow).
+    `auditwheel`/`delocate`/`delvewheel` retag it (see the release workflow).
     """
 
     def finalize_options(self) -> None:
@@ -91,24 +96,13 @@ class CompileWheel(bdist_wheel):
         # `universal2` tag would hand an arm64-only binary to an x86_64 Mac and
         # crash on import. Pin the tag to the architecture actually built.
         if not self.plat_name:
-            self.plat_name = _host_platform_tag() or self.get_platform()
+            self.plat_name = macos_arch_tag() or self.get_platform()
 
     def run(self) -> None:
         self.run_command("build_ext")
         self.run_command("build_py")
         place_library(Path(self.get_finalized_command("build").build_lib), self.announce)
         super().run()
-
-
-def _host_platform_tag() -> str | None:
-    """Platform tag for the architecture this build actually targeted."""
-    if sys.platform != "darwin":
-        return None
-    machine = platform.machine().lower()
-    arch = "arm64" if machine in {"arm64", "aarch64"} else "x86_64"
-    version = platform.mac_ver()[0] or "11.0"
-    major, minor = (version.split(".") + ["0"])[:2]
-    return f"macosx_{major}_{minor}_{arch}"
 
 
 copy_generated_module()

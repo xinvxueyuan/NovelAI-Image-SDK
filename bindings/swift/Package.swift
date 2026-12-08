@@ -12,24 +12,21 @@ let package = Package(
     name: "NovelAIImageSDK",
     platforms: [
         .macOS(.v12),
-        .iOS(.v15),
     ],
     products: [
         .library(name: "NovelAIImageSDK", targets: ["NovelAIImageSDK"]),
     ],
     targets: [
         // The generated bindings. `generated/` is produced by
-        // `cargo xtask bindings --language swift`.
+        // `cargo xtask bindings --language swift`. The XCFramework carries the
+        // `NovelAIImageSDKFFI` clang module, so linking the binary target is
+        // what resolves `uniffi_*`; the old `systemLibrary` wrapper declared
+        // the headers but never linked a library.
         .target(
             name: "NovelAIImageSDK",
-            dependencies: ["NovelAIImageSDKFFI"],
+            dependencies: ["NovelAIImageSDKRust"],
             path: "generated",
             sources: ["NovelAIImageSDK.swift"]
-        ),
-        // The C header and module map UniFFI emits alongside the Swift file.
-        .systemLibrary(
-            name: "NovelAIImageSDKFFI",
-            path: "generated/NovelAIImageSDKFFI"
         ),
         // The static library, built per-platform in CI and attached to the
         // GitHub release. `url` is kept in step with the workspace version by

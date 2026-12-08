@@ -37,6 +37,14 @@ object NativeLoader {
                 return
             }
             val platform = platformTag()
+            // The JVM artifact ships glibc/macOS/Windows libraries only. On
+            // Android `os.name` is "Linux" but the runtime is bionic, so the
+            // Linux `.so` cannot load; say that instead of letting JNA fail
+            // with an opaque "cannot open shared object" error.
+            require(System.getProperty("java.vendor")?.contains("Android") != true) {
+                "novelai-image-sdk does not publish an Android native library yet; " +
+                    "this artifact supports the JVM only."
+            }
             val extension = when {
                 platform.startsWith("win") -> "dll"
                 platform.startsWith("mac") -> "dylib"
