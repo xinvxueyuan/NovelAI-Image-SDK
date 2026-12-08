@@ -10,8 +10,9 @@ Agent-facing context index. Developer docs live in
 A Rust SDK (`novelai-image-sdk`) for NovelAI's image-generation API, ported
 from the domain core of
 [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP), with
-generated bindings for Python, TypeScript/Node, Kotlin, Swift (v0.1) and Go,
-C#, C++ (v0.2).
+generated bindings for Python, TypeScript/Node, Kotlin and Swift. Go, C# and
+C++ have no implementation here (no `go.mod`, `.csproj` or `CMakeLists.txt` at
+any tag), so they cannot be installed.
 
 ## Layout
 

@@ -1,7 +1,12 @@
 # NovelAI Image SDK
 
+> [!WARNING]
+> 已发布的 0.2.0 包装包是坏的：Kotlin JAR 里没有任何 API 类，npm 包没有类型声明，
+> macOS wheel 的架构标签错误，Swift 包无法解析原生库。在各仓库发布新版本之前，
+> 注册表会继续提供这些 0.2.0 制品；需要可用的绑定请从源码构建。
+
 NovelAI 图像生成 API 的 Rust SDK，并为 Python、TypeScript（Node.js）、Kotlin、
-Swift、Go、C#、C++ 生成绑定。
+Swift 生成绑定。
 
 本仓库是从
 [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP)
@@ -63,13 +68,16 @@ BoringSSL 从源码编译，需要：
 
 | 语言 | 阶段 | 包名 |
 |---|---|---|
-| Python | v0.1 | `novelai-image-sdk`（PyPI） |
-| TypeScript / Node.js | v0.1 | `@xinvxueyuan/novelai-image-sdk`（npm） |
-| Kotlin（JVM/Android） | v0.1 | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
-| Swift | v0.1 | `NovelAIImageSDK`（Swift Package / XCFramework） |
-| Go | v0.2 | `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go` |
-| C# /.NET | v0.2 | `NovelAI.Image.Sdk`（NuGet） |
-| C++ | v0.2 | CMake 包（仅阻塞 API） |
+| Python | 已发布 | `novelai-image-sdk`（PyPI） |
+| TypeScript / Node.js | 已发布 | `@xinvxueyuan/novelai-image-sdk`（npm） |
+| Kotlin（JVM） | 已发布 | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
+| Swift | 已发布 | `NovelAIImageSDK`（Swift Package / XCFramework） |
+| Go | 不可用 | 无 `bindings/go`；`go get` 失败（没有 `go.mod`） |
+| C# /.NET | 不可用 | 无 `bindings/csharp`；NuGet 上不存在 |
+| C++ | 不可用 | 无 `bindings/cpp`；无 CMake 包 |
+
+Go、C#、C++ 包装层在本仓库中没有任何实现——任一个 tag 里都不存在
+`go.mod`、`.csproj` 或 `CMakeLists.txt`——因此无法安装，也不属于本次发布范围。
 
 ## 数据与隐私
 

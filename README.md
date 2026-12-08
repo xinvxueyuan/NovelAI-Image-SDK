@@ -1,10 +1,14 @@
 # NovelAI Image SDK
 
 > [!WARNING]
-> The FFI bindings are not wired up correctly. The language wrapper packages are currently non-functional. Please wait for a fix before using them.
+> The published 0.2.0 wrapper packages are broken: the Kotlin JAR carries no
+> API classes, the npm package has no type declarations, the macOS wheel is
+> tagged for the wrong architectures, and the Swift package cannot resolve its
+> binary target. The registries will keep serving those artifacts until a new
+> release ships the fixes; meanwhile build the binding from source.
 
 A Rust SDK for the NovelAI image-generation API, with generated bindings for
-Python, TypeScript (Node.js), Kotlin, Swift, Go, C#, and C++.
+Python, TypeScript (Node.js), Kotlin, and Swift.
 
 This is the **domain core** that powers
 [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP), extracted
@@ -18,7 +22,7 @@ the wire protocol.
 
 ## Why a Rust core
 
-- **One implementation, seven languages.** The wire protocol (payload shape,
+- **One implementation, four languages.** The wire protocol (payload shape,
   validation, Anlas math, error taxonomy) lives once. Bindings are generated,
   not retyped.
 - **Cloudflare-safe transport.** `image.novelai.net` resets connections whose
@@ -54,7 +58,7 @@ for image in client.generate(&request).await? {
 ```
 
 The `blocking` feature adds a synchronous facade backed by an owned Tokio
-runtime (used by the Go and C++ bindings):
+runtime, for callers that cannot use `async`:
 
 ```rust,ignore
 let client = BlockingNovAiClient::new(config)?;
@@ -67,7 +71,7 @@ let images = client.generate(&request)?;
 |---|---|---|
 | `browser-emulation` | yes | Chrome TLS/HTTP-2 fingerprint via `wreq`. Disable only for offline tests — NovelAI will reject non-emulated clients. |
 | `compression` | yes | Transparent gzip / brotli / zstd response decoding. |
-| `blocking` | no | Synchronous facade for Go/C++ bindings and simple callers. |
+| `blocking` | no | Synchronous facade for simple, non-async callers. |
 | `output` | no | `save_image` / `resolve_output_path` host helpers. |
 
 ## Capabilities
@@ -94,21 +98,23 @@ BoringSSL is compiled from source, which needs:
 Then `cargo check`, `cargo test --workspace --all-features`,
 `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
 
-## Bindings (roadmap)
+## Bindings
 
 | Language | Status | Package |
 |---|---|---|
-| Python | v0.1 | `novelai-image-sdk` (PyPI) |
-| TypeScript / Node.js | v0.1 | `@xinvxueyuan/novelai-image-sdk` (npm) |
-| Kotlin (JVM/Android) | v0.1 | `io.github.xinvxueyuan:novelai-image-sdk` (Maven Central) |
-| Swift | v0.1 | `NovelAIImageSDK` (Swift Package / XCFramework) |
-| Go | v0.2 | `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go` |
-| C# /.NET | v0.2 | `NovelAI.Image.Sdk` (NuGet) |
-| C++ | v0.2 | CMake package (blocking API only) |
+| Python | published | `novelai-image-sdk` (PyPI) |
+| TypeScript / Node.js | published | `@xinvxueyuan/novelai-image-sdk` (npm) |
+| Kotlin (JVM) | published | `io.github.xinvxueyuan:novelai-image-sdk` (Maven Central) |
+| Swift | published | `NovelAIImageSDK` (Swift Package / XCFramework) |
+| Go | not available | no `bindings/go`; `go get` fails (no `go.mod`) |
+| C# /.NET | not available | no `bindings/csharp`; not on NuGet |
+| C++ | not available | no `bindings/cpp`; no CMake package |
 
 Bindings are generated with [UniFFI](https://github.com/mozilla/uniffi-rs)
-(Kotlin, Swift, Python, and — via NordSecurity generators — Go, C#, C++) and
-[napi-rs](https://napi.rs) for Node.js.
+(Python, Kotlin, Swift) and [napi-rs](https://napi.rs) for Node.js. The Go, C#
+and C++ wrappers have no implementation in this repository — the source tree
+contains no `go.mod`, `.csproj` or `CMakeLists.txt` at any tag — so they cannot
+be installed and are not planned for this release.
 
 ## Data & privacy
 

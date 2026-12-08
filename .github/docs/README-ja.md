@@ -1,7 +1,14 @@
 # NovelAI Image SDK
 
+> [!WARNING]
+> 公開済みの 0.2.0 パッケージには不具合があります。Kotlin の JAR には API クラスが
+> 含まれず、npm パッケージには型定義がなく、macOS の wheel はアーキテクチャの
+> タグが誤り、Swift パッケージはネイティブライブラリを解決できません。各
+> レジストリが新しいリリースを配信するまで 0.2.0 の成果物が提供され続けるため、
+> 動作するバインディングが必要な場合はソースからビルドしてください。
+
 NovelAI 画像生成 API の Rust SDK です。Python、TypeScript（Node.js）、Kotlin、
-Swift、Go、C#、C++ 向けのバインディングを生成します。
+Swift 向けのバインディングを生成します。
 
 本リポジトリは
 [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP)
@@ -63,17 +70,21 @@ BoringSSL をソースからビルドするため、次が必要です:
 - `LIBCLANG_PATH`（PyPI の `libclang` wheel 約 20 MB で十分。610 MB の
   LLVM 全体は不要）
 
-## バインディングのロードマップ
+## バインディング
 
 | 言語 | フェーズ | パッケージ |
 |---|---|---|
-| Python | v0.1 | `novelai-image-sdk`（PyPI） |
-| TypeScript / Node.js | v0.1 | `@xinvxueyuan/novelai-image-sdk`（npm） |
-| Kotlin（JVM/Android） | v0.1 | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
-| Swift | v0.1 | `NovelAIImageSDK`（Swift Package / XCFramework） |
-| Go | v0.2 | `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go` |
-| C# /.NET | v0.2 | `NovelAI.Image.Sdk`（NuGet） |
-| C++ | v0.2 | CMake パッケージ（ブロッキング API のみ） |
+| Python | 公開済み | `novelai-image-sdk`（PyPI） |
+| TypeScript / Node.js | 公開済み | `@xinvxueyuan/novelai-image-sdk`（npm） |
+| Kotlin（JVM） | 公開済み | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
+| Swift | 公開済み | `NovelAIImageSDK`（Swift Package / XCFramework） |
+| Go | 利用不可 | `bindings/go` なし。`go get` は失敗します（`go.mod` がない） |
+| C# /.NET | 利用不可 | `bindings/csharp` なし。NuGet に存在しません |
+| C++ | 利用不可 | `bindings/cpp` なし。CMake パッケージもありません |
+
+Go・C#・C++ のラッパーは本リポジトリに実装がありません。どのタグにも
+`go.mod`、`.csproj`、`CMakeLists.txt` が存在しないためインストールできず、
+今回のリリース対象外です。
 
 ## データとプライバシー
 

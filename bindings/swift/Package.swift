@@ -12,32 +12,32 @@ let package = Package(
     name: "NovelAIImageSDK",
     platforms: [
         .macOS(.v12),
-        .iOS(.v15),
     ],
     products: [
         .library(name: "NovelAIImageSDK", targets: ["NovelAIImageSDK"]),
     ],
     targets: [
         // The generated bindings. `generated/` is produced by
-        // `cargo xtask bindings --language swift`.
+        // `cargo xtask bindings --language swift`. The XCFramework carries the
+        // `NovelAIImageSDKFFI` clang module, so linking the binary target is
+        // what resolves `uniffi_*`; the old `systemLibrary` wrapper declared
+        // the headers but never linked a library.
         .target(
             name: "NovelAIImageSDK",
-            dependencies: ["NovelAIImageSDKFFI"],
+            dependencies: ["NovelAIImageSDKRust"],
             path: "generated",
             sources: ["NovelAIImageSDK.swift"]
         ),
-        // The C header and module map UniFFI emits alongside the Swift file.
-        .systemLibrary(
-            name: "NovelAIImageSDKFFI",
-            path: "generated/NovelAIImageSDKFFI"
-        ),
-        // The static library, built per-platform in CI and published as an
-        // XCFramework artifact attached to the GitHub release. Replace `url`
-        // and `checksum` with the values printed by `cargo xtask release`.
+        // The static library, built per-platform in CI and attached to the
+        // GitHub release. `url` is kept in step with the workspace version by
+        // `cargo xtask sync-versions`; `checksum` is the SHA-256 of
+        // `NovelAIImageSDK.xcframework.zip` printed by the `swift` release job
+        // (`swift package compute-checksum`) and must be refreshed here for
+        // every tag — SwiftPM refuses to fetch the binary target otherwise.
         .binaryTarget(
             name: "NovelAIImageSDKRust",
             url: "https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/download/v0.2.0/NovelAIImageSDK.xcframework.zip",
-            checksum: "0000000000000000000000000000000000000000000000000000000000000000"
+            checksum: "d75ba9a0d0e4a103cbee3e8d5f023fb68d8aec3f9f99d311fc81e9f3c8f3cf5b"
         ),
     ]
 )

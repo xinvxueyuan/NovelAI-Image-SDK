@@ -8,6 +8,43 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`cargo deny check` failed on `main`.** `serde_json` 1.0.154 triggers
+  RUSTSEC-2026-0649 (RawValue deserialized from a `Map` skips validation) and
+  RUSTSEC-2026-0650 (a crafted `$serde_json::private::RawValue` overflows the
+  stack). `cargo update -p serde_json` moves it to 1.0.157, which fixes both.
+- **The published Kotlin JAR had no API.** `bindings/kotlin/generated/` is
+  git-ignored and the Maven job never generated it, so the 0.2.0 artifact on
+  Central contained only `NativeLoader.class`: `NovelAiClient`,
+  `GenerationRequest` and every other type were missing. `compileKotlin` now
+  fails when `generated/` is empty, the JAR job carries the generated sources
+  to the Maven job, and a real `NativeSmokeTest` loads the bundle through
+  `NativeLoader` on `gradle build`.
+- **The Kotlin JAR could not load on Windows or x86_64 Linux.** `NativeLoader`
+  looked for `libnovelai_image_sdk_ffi.dll`, but Windows libraries have no
+  `lib` prefix, and the `kotlin-native` matrix omitted `linux-x64` and
+  `mac-x64`. The loader accepts both spellings and the matrix builds every
+  platform tag the loader asks for.
+- **npm shipped without its TypeScript declarations.** `package.json` lists
+  `index.d.ts` under `files`, but the `npm` job only uploaded `*.node`, so the
+  published package had no `types` entry. The build now uploads
+  `index.d.ts` and the publish job verifies `index.js` / `index.d.ts` before
+  packing.
+- **The macOS wheel claimed `universal2` but was `arm64`-only.** The
+  `actions/setup-python` interpreter is universal2 while the Rust cdylib is
+  built for the runner's own architecture, so an x86_64 Mac installed a wheel
+  that crashed on import. The wheel is now tagged with the architecture that
+  was actually built.
+- **The Swift package declared a checksum of zeros and an unused binary
+  target.** SwiftPM refuses to fetch a binary target whose checksum does not
+  match, and no target depended on the library, so every `uniffi_*` symbol was
+  undefined. The checksum is now the real one, `NovelAIImageSDK` depends on
+  `NovelAIImageSDKRust`, the iOS platform declaration is gone (the XCFramework
+  is macOS-only), and the release repacks the archive deterministically and
+  verifies URL + checksum before publishing.
+- **The README advertised Go, C# and C++ bindings that do not exist.** Every
+  tag lacks a `go.mod`, a `.csproj` and a `CMakeLists.txt`; `go get` fails on
+  both the root module and `/bindings/go`, and NuGet has no
+  `NovelAI.Image.Sdk`. The tables now say “not available” with the reason.
 - **Maven Central never received a release.** The Gradle publication PUTs the
   artifacts to the OSSRH-compatible endpoint, which only stores them in an
   implicitly created staging repository: Gradle's `maven-publish` sends no

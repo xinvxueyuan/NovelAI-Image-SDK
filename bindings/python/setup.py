@@ -19,6 +19,12 @@ from pathlib import Path
 from setuptools import setup
 from setuptools_rust import RustExtension
 
+# setuptools imports this file without necessarily putting `bindings/python` on
+# `sys.path`, so make the sibling helper importable before using it.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from platform_tag import macos_arch_tag
+
 try:
     from wheel.bdist_wheel import bdist_wheel
 except ImportError:  # setuptools >= 70.1 ships its own bdist_wheel
@@ -69,12 +75,12 @@ def place_library(build_lib: Path, announce=None) -> None:
 
 
 class CompileWheel(bdist_wheel):
-    """Place the cdylib inside the package once build_ext has run.
+    r"""Place the cdylib inside the package once build_ext has run.
 
     Also declares the wheel platform-independent: the extension is a plain
     cdylib loaded through ctypes, not a CPython extension module, so one wheel
     per OS/arch works for every Python 3 version. That is what lets
-    \`auditwheel\`/\`delocate\`/\`delvewheel\` retag it (see the release workflow).
+    `auditwheel`/`delocate`/`delvewheel` retag it (see the release workflow).
     """
 
     def finalize_options(self) -> None:
@@ -84,8 +90,13 @@ class CompileWheel(bdist_wheel):
         # `py3-none-<platform>` keeps one wheel valid for every Python 3.
         self.root_is_pure = False
         self.py_limited_api = False
+        # The macOS interpreter from `actions/setup-python` is a universal2
+        # build, so `sysconfig.get_platform()` reports `universal2`. The Rust
+        # cdylib is only compiled for the runner's own architecture, so a
+        # `universal2` tag would hand an arm64-only binary to an x86_64 Mac and
+        # crash on import. Pin the tag to the architecture actually built.
         if not self.plat_name:
-            self.plat_name = self.get_platform()
+            self.plat_name = macos_arch_tag() or self.get_platform()
 
     def run(self) -> None:
         self.run_command("build_ext")

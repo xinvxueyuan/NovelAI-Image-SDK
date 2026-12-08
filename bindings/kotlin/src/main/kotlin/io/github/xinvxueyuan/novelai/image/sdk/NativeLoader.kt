@@ -37,19 +37,37 @@ object NativeLoader {
                 return
             }
             val platform = platformTag()
+            // The JVM artifact ships glibc/macOS/Windows libraries only. On
+            // Android `os.name` is "Linux" but the runtime is bionic, so the
+            // Linux `.so` cannot load; say that instead of letting JNA fail
+            // with an opaque "cannot open shared object" error.
+            require(System.getProperty("java.vendor")?.contains("Android") != true) {
+                "novelai-image-sdk does not publish an Android native library yet; " +
+                    "this artifact supports the JVM only."
+            }
             val extension = when {
                 platform.startsWith("win") -> "dll"
                 platform.startsWith("mac") -> "dylib"
                 else -> "so"
             }
-            val resourceName = "$platform/lib$LIBRARY_NAME.$extension"
+            // Windows libraries have no `lib` prefix, and the JAR produced by
+            // `cargo xtask bindings --language kotlin` keeps the crate's file
+            // name as-is. Accept both spellings so a renamed or hand-assembled
+            // resource still loads.
+            val candidates = listOf(
+                libraryFileName(extension),
+                "lib$LIBRARY_NAME.$extension",
+            ).map { "$platform/$it" }
 
-            val stream = NativeLoader::class.java.classLoader.getResourceAsStream(resourceName)
-                ?: error(
-                    "No native library for $platform. Expected $resourceName in the JAR; " +
-                        "build with `cargo xtask bindings --language kotlin` and assemble " +
-                        "the release artifact.",
-                )
+            val classLoader = NativeLoader::class.java.classLoader
+            val resourceName = candidates.firstOrNull {
+                classLoader.getResource(it) != null
+            } ?: error(
+                "No native library for $platform. Expected one of $candidates in the " +
+                    "JAR; build with `cargo xtask bindings --language kotlin` and " +
+                    "assemble the release artifact.",
+            )
+            val stream = classLoader.getResourceAsStream(resourceName)!!
 
             val directory = Files.createTempDirectory("novelai-image-sdk").toFile()
             directory.deleteOnExit()
