@@ -1,0 +1,195 @@
+name: GitHub Packages
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version (e.g. 0.3.3)
+        required: true
+      release-run-id:
+        description: Successful Actions run for the exact version tag push
+        required: true
+      dry_run:
+        description: Verify inputs without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-packages-${{ inputs.version && format('v{0}', inputs.version) || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Authenticate upstream release and verify its artifact bytes
+    if: >-
+      github.repository == 'xinvxueyuan/NovelAI-Image-SDK' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      crate-sha: ${{ steps.stage.outputs.crate-sha }}
+    steps:
+      # Trust only the default branch's scripts, never the upstream artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test the release run guard
+        run: python3 scripts/test_prepare_github_packages.py
+      - name: Verify the exact successful tagged release
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_ID: ${{ inputs.release-run-id || github.event.workflow_run.id }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          python3 scripts/prepare_github_packages.py resolve \
+            --run-id "$RELEASE_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --version "$REQUESTED_VERSION" --output "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.resolve.outputs.run-id }}
+          path: artifacts
+          digest-mismatch: error
+      - name: Check release and registry digests
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare_github_packages.py stage artifacts "$VERSION"
+          echo "crate-sha=$(sha256sum "artifacts/rust-crate/novelai-image-sdk-$VERSION.crate" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-github-packages-inputs
+          path: |
+            artifacts/npm-release-tarballs/
+            artifacts/native-maven/
+            artifacts/csharp-package/
+            artifacts/wheel-*/
+            artifacts/swift/
+            artifacts/c-packages/
+            artifacts/rust-crate/
+          if-no-files-found: error
+          retention-days: 7
+
+  rehearse:
+    name: Verify mirror inputs (${{ matrix.channel }})
+    needs: prepare
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { channel: npm, directory: npm-release-tarballs }
+          - { channel: maven, directory: native-maven }
+          - { channel: nuget, directory: csharp-package }
+          - { channel: oci, directory: "" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-github-packages-inputs
+          path: artifacts
+      - name: Check native package metadata offline
+        if: matrix.channel != 'oci'
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          ARTIFACT_DIR: ${{ matrix.directory }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bash scripts/github_packages_native.sh "$CHANNEL" "artifacts/$ARTIFACT_DIR" "$VERSION" --check
+      - name: Build the validated OCI layout offline
+        if: matrix.channel == 'oci'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
+          CRATE_SHA: ${{ needs.prepare.outputs.crate-sha }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/release-source" "$RELEASE_SHA"
+          python3 scripts/github_packages_oci.py stage "$VERSION" artifacts \
+            --source "$RUNNER_TEMP/release-source" --repository "$GITHUB_REPOSITORY" \
+            --layout "$RUNNER_TEMP/dist-layout" --crate-sha256 "$CRATE_SHA"
+
+  publish:
+    name: Publish to GitHub Packages (${{ matrix.channel }})
+    needs: prepare
+    if: github.event_name == 'workflow_run' || !inputs.dry_run
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { channel: npm, directory: npm-release-tarballs }
+          - { channel: maven, directory: native-maven }
+          - { channel: nuget, directory: csharp-package }
+          - { channel: oci, directory: "" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-github-packages-inputs
+          path: artifacts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.channel == 'npm'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.channel == 'maven'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Publish and verify native registry package
+        if: matrix.channel != 'oci'
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          ARTIFACT_DIR: ${{ matrix.directory }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          GH_PACKAGES_TOKEN: ${{ github.token }}
+        run: bash scripts/github_packages_native.sh "$CHANNEL" "artifacts/$ARTIFACT_DIR" "$VERSION"
+      - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1.2.4
+        if: matrix.channel == 'oci'
+        with:
+          version: "1.3.0"
+      - name: Publish and verify the OCI distribution bundle
+        if: matrix.channel == 'oci'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
+          CRATE_SHA: ${{ needs.prepare.outputs.crate-sha }}
+          GH_PACKAGES_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/release-source" "$RELEASE_SHA"
+          export DOCKER_CONFIG="$RUNNER_TEMP/ghcr-auth"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          trap 'rm -f "$DOCKER_CONFIG/config.json"' EXIT
+          printf '%s' "$GH_PACKAGES_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GH_PACKAGES_TOKEN
+          python3 scripts/github_packages_oci.py publish "$VERSION" artifacts \
+            --source "$RUNNER_TEMP/release-source" --repository "$GITHUB_REPOSITORY" \
+            --layout "$RUNNER_TEMP/dist-layout" --crate-sha256 "$CRATE_SHA"

@@ -46,6 +46,8 @@ python -c "import novelai_image_sdk as sdk; print(sdk.version()); print(sdk.list
 | C# / .NET | [NuGet](https://www.nuget.org/packages/NovelAiImageSdk) | .NET 8; Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
 | C / C++ | [GitHub Releases](https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/latest) | Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
 
+ミラー版を利用する場合は、[GitHub Packages からのインストール方法](../../docs/github-packages.md)を参照してください。npm、Maven、NuGet の設定とネイティブファイルの取得方法を説明しています。
+
 ## 謝辞
 
 参照実装を提供してくださった [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP) のコントリビューター、およびバインディングや通信を支える [UniFFI](https://github.com/mozilla/uniffi-rs)、[napi-rs](https://napi.rs/)、[wreq](https://github.com/0x676e67/wreq) の開発者に感謝します。

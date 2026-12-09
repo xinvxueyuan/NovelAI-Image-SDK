@@ -46,6 +46,8 @@ For image generation with your account, see the [Python example](bindings/python
 | C# / .NET | [NuGet](https://www.nuget.org/packages/NovelAiImageSdk) | .NET 8; Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
 | C / C++ | [GitHub Releases](https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/latest) | Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
 
+For a mirrored version, see [Installing from GitHub Packages](docs/github-packages.md) for npm, Maven, NuGet and downloadable native artifacts.
+
 ## Thanks
 
 Thanks to the [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP) contributors for the reference implementation, and to [UniFFI](https://github.com/mozilla/uniffi-rs), [napi-rs](https://napi.rs/) and [wreq](https://github.com/0x676e67/wreq) for the libraries behind the bindings and transport.

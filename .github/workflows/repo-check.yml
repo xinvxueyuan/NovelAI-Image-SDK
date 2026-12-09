@@ -28,6 +28,11 @@ jobs:
       - name: Offline release-integrity regression tests
         run: python -B scripts/test_release_assets.py
 
+      - name: Offline GitHub Packages regression tests
+        run: |
+          python -B scripts/test_prepare_github_packages.py
+          python -B -m unittest discover -s scripts -p "test_github_packages_*.py"
+
       - name: Check REUSE compliance
         # `reuse lint` walks the working tree, so this must run before any job
         # that installs Node dependencies into the checkout.
