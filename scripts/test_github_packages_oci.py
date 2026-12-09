@@ -147,6 +147,15 @@ class StageTests(unittest.TestCase):
 
 
 class PublishTests(unittest.TestCase):
+    def test_source_must_be_the_exact_release_and_workspace_version(self):
+        with patch.object(o, "git", side_effect=[b"a" * 40, b"b" * 40]):
+            with self.assertRaisesRegex(ValueError, "exact release tag"):
+                o.source_revision(Path("."), "0.3.3")
+        wrong = b'[workspace.package]\nversion="0.3.2"'
+        with patch.object(o, "git", side_effect=[b"a" * 40, b"a" * 40, wrong]):
+            with self.assertRaisesRegex(ValueError, "Cargo.toml"):
+                o.source_revision(Path("."), "0.3.3")
+
     def test_bad_version_repo_or_checksum_rejected(self):
         for v, r, s in [("latest", "org/sdk", "0"*64), ("1.2.3+ci", "org/sdk", "0"*64),
                         ("0.3.3", "other.io/org/sdk", "0"*64), ("0.3.3", "org/sdk", "")]:
@@ -173,7 +182,7 @@ class PublishTests(unittest.TestCase):
 
     def test_only_explicit_not_found_is_absence(self):
         ref = "ghcr.io/owner/repo-dist:0.3.3"
-        for error in ("403 Forbidden", "unauthorized", "TLS timeout", "config file not found"):
+        for error in ("403 Forbidden", "unauthorized", "403 failed to fetch token: MANIFEST_UNKNOWN", "TLS timeout", "config file not found"):
             with patch.object(o.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", error)):
                 with self.assertRaises(RuntimeError):
                     o.remote_digest(ref)

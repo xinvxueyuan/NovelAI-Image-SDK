@@ -176,6 +176,7 @@ def stage(version, artifacts, source, repository, layout, crate_checksum):
     if layout.exists():
         raise ValueError("layout destination already exists; start with a new directory")
     files = inventory(artifacts, version)
+    layout.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=layout.parent) as tmp:
         work = Path(tmp)
         tree = work / "image"
@@ -230,9 +231,8 @@ def remote_digest(ref):
         # ORAS normalizes missing manifests to ErrNotFound. Do not conflate transport/auth
         # errors or a missing executable with an absent tag; never proceed on ambiguity.
         msg = result.stderr.strip()
-        if (re.search(r"\b(?:MANIFEST_UNKNOWN|NAME_UNKNOWN|manifest unknown|name unknown)\b", msg, re.I) or
-                msg in {f"Error: {ref}: not found", f"Error response from registry: {ref}: not found",
-                        f"Error response from registry: failed to resolve digest: {ref}: not found"}):
+        if msg in {f"Error: {ref}: not found", f"Error response from registry: {ref}: not found",
+                   f"Error response from registry: failed to resolve digest: {ref}: not found"}:
             return None
         raise RuntimeError(f"cannot determine registry state: {msg}")
     value = result.stdout.strip()
