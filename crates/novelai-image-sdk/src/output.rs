@@ -6,6 +6,7 @@
 
 #![cfg(feature = "output")]
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use rand::RngExt;
@@ -34,15 +35,6 @@ pub fn save_image(data: &[u8], name: &str, output_dir: impl AsRef<Path>) -> Resu
         now.minute(),
         now.second(),
     );
-    let suffix: String = {
-        use std::fmt::Write as _;
-        let mut rng = rand::rng();
-        (0..6).fold(String::with_capacity(6), |mut out, _| {
-            let _ = write!(out, "{:x}", rng.random_range(0..16));
-            out
-        })
-    };
-
     // Keep the base name filesystem-safe and non-empty.
     let stem: String = name
         .chars()
@@ -60,10 +52,36 @@ pub fn save_image(data: &[u8], name: &str, output_dir: impl AsRef<Path>) -> Resu
         stem
     };
 
-    let path = output_dir.join(format!("{stem}-{timestamp}-{suffix}.png"));
-    std::fs::write(&path, data)
-        .map_err(|e| Error::config(format!("failed to write {}: {e}", path.display())))?;
-    Ok(path)
+    write_unique(data, output_dir, &stem, &timestamp, || {
+        rand::rng().random_range(0..=0xff_ffff)
+    })
+}
+
+fn write_unique(
+    data: &[u8],
+    dir: &Path,
+    stem: &str,
+    timestamp: &str,
+    mut suffix: impl FnMut() -> u32,
+) -> Result<PathBuf, Error> {
+    for _ in 0..64 {
+        let name = format!("{stem}-{timestamp}-{:06x}.png", suffix());
+        let path = resolve_output_path(dir, &name)?;
+        let mut file = match std::fs::File::create_new(&path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(Error::config(format!(
+                    "failed to create {}: {error}",
+                    path.display()
+                )));
+            }
+        };
+        file.write_all(data)
+            .map_err(|e| Error::config(format!("failed to write {}: {e}", path.display())))?;
+        return Ok(path);
+    }
+    Err(Error::config("failed to reserve a unique output filename"))
 }
 
 /// Resolve a previously returned filename inside `output_dir`.
@@ -81,7 +99,7 @@ pub fn resolve_output_path(output_dir: impl AsRef<Path>, name: &str) -> Result<P
         && name
             .chars()
             .next()
-            .is_some_and(|c| c.is_ascii_alphanumeric())
+            .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
@@ -124,6 +142,24 @@ mod tests {
         }
         assert_eq!(paths.len(), 20, "names must not collide");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn returned_names_resolve_and_collisions_do_not_truncate() {
+        let dir = temp_dir("collision");
+        let first = write_unique(b"first", &dir, "_draft", "time", || 1).unwrap();
+        let mut suffixes = [1, 2].into_iter();
+        let second = write_unique(b"second", &dir, "_draft", "time", || {
+            suffixes.next().unwrap()
+        })
+        .unwrap();
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(first).unwrap(), b"first");
+        assert_eq!(
+            resolve_output_path(&dir, second.file_name().unwrap().to_str().unwrap()).unwrap(),
+            second
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

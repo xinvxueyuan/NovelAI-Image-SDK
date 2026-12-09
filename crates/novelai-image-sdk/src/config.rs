@@ -45,7 +45,8 @@ pub struct ClientConfig {
     pub vibe_cache_entries: usize,
     /// Browser fingerprint profile.
     pub profile: BrowserProfile,
-    /// The model used when a request does not specify one.
+    /// Default applied by the client's request builder and spec resolver before validation.
+    /// Standalone, already resolved requests keep their own model.
     pub default_model: Model,
 }
 

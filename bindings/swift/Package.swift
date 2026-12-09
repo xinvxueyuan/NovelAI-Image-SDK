@@ -36,7 +36,7 @@ let package = Package(
         // every tag — SwiftPM refuses to fetch the binary target otherwise.
         .binaryTarget(
             name: "NovelAIImageSDKRust",
-            url: "https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/download/v0.3.1/NovelAIImageSDK.xcframework.zip",
+            url: "https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/download/v0.3.2/NovelAIImageSDK.xcframework.zip",
             checksum: "e9b74d7051f2b4c2c7e3a695a83a3b99fe03dc89258099bd5969d8c6f2dc3ad0"
         ),
     ]

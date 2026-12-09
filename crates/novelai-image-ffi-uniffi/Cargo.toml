@@ -18,4 +18,4 @@ novelai-image-sdk = { path = "../novelai-image-sdk", version = "0.3.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-uniffi = { workspace = true }
+uniffi = { workspace = true, features = ["tokio"] }

@@ -1,6 +1,7 @@
 # Releasing
 
-A release is triggered by pushing a tag. The `release.yml` workflow refuses a
+Push a version tag to release, or dispatch a formal run against that exact
+existing tagged commit. Only a dry run may use an untagged feature branch. The `release.yml` workflow refuses a
 tag whose version disagrees with `Cargo.toml`, whose commit is not on `main`, or
 that lacks release notes, and it runs the full CI gate before publishing
 anything.
@@ -206,8 +207,9 @@ credential at all.
    gh run watch
    ```
 
-   The archive is packed deterministically, so the tagged run reproduces the
-   same bytes; the `swift` job prints a warning if a rebuild ever drifts.
+   Commit that checksum in `bindings/swift/Package.swift`. A preview reports
+   the digest without publishing; a formal run stops before any registry
+   write if the rebuilt bytes disagree with the pin.
 
 8. **Commit and tag on `main`.**
 
@@ -258,11 +260,22 @@ git push origin main bindings/go/vX.Y.Z
 The module tag does not have to point at the release commit; it only has to
 contain the checksums for the assets that release published.
 
-### Known gaps
+### Rerunning a release
 
-- **Swift**: `Package.swift` pins the checksum of the XCFramework archive. It
-  must be committed before the tag (see step 7); if a tagged rebuild ever
-  produces different bytes, the archive will not resolve and the fix is a
-  patch release.
+The integrity gate checks the complete local asset set before registry
+publication. If a Go module tag already exists, its five pinned native
+checksums must match. The Swift archive must always match the tagged
+manifest. For an existing GitHub Release, matching SHA-256 digests are
+skipped; a different digest or an incomplete existing upload stops the run
+without editing that asset. Only missing assets may be added. The final job
+repeats the checks and verifies GitHub's reported SHA-256 for every upload.
+
+Re-run failed jobs from the original workflow run when its artifacts remain
+available, rather than rebuilding successful jobs. In particular the C
+libraries need not rebuild byte-for-byte. If you can no longer supply the
+original bytes, cut a new patch version. Never overwrite an asset or move a
+tag to make a rerun pass. An independently damaged release requires explicit
+maintainer investigation; this workflow does not repair it by replacement.
+
 - **PyPI re-upload**: a version is immutable. Fix a bad release with a patch
   version, never by re-uploading the same one.

@@ -58,4 +58,19 @@ var resolved = client.ResolveRequest(new GenerationRequest
 });
 Check(resolved.Width == 832 && resolved.EffectivePrompt.Length > 0, "resolve_request failed");
 
+// Ordinary lifecycle: concurrent readers may finish while another owner
+// closes the client. Further calls must fail in managed code.
+var localRequest = new GenerationRequest { Prompt = "test", Width = 832, Height = 1216 };
+Parallel.For(0, 8, _ => Check(client.ResolveRequest(localRequest).Width == 832, "concurrent resolve"));
+await Task.WhenAll(
+    Task.Run(() => { try { client.ResolveRequest(localRequest); } catch (ObjectDisposedException) { } }),
+    Task.Run(client.Dispose),
+    Task.Run(client.Dispose));
+try
+{
+    client.ResolveRequest(localRequest);
+    Check(false, "disposed client accepted a call");
+}
+catch (ObjectDisposedException) { }
+
 Console.WriteLine("ok");

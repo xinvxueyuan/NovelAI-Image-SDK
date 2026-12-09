@@ -124,3 +124,26 @@ fn a_bad_client_payload_reports_an_error_envelope() {
     assert!(client.is_none());
     assert_eq!(error["error"]["kind"], "validation");
 }
+
+#[test]
+fn omitted_error_buffer_never_takes_ownership() {
+    // The absent C output must not even build its buffer.
+    unsafe { crate::write_buffer(ptr::null_mut(), || panic!("unused output")) };
+    let invalid = CString::new("not json").unwrap();
+    assert!(unsafe { nai_client_new(invalid.as_ptr(), ptr::null_mut()) }.is_null());
+}
+
+#[test]
+fn zero_event_limit_never_sends_a_request() {
+    let (client, _) = new_client(
+        r#"{"credentials":{"token":"test"},"options":{"image_base_url":"http://127.0.0.1:1"}}"#,
+    );
+    let client = client.expect("client");
+    let result = call(
+        client,
+        "collect_generation",
+        Some(r#"{"request":{"prompt":"test"},"max_events":0}"#),
+    );
+    unsafe { nai_client_free(client) };
+    assert_eq!(result, serde_json::json!({"ok": true, "value": []}));
+}

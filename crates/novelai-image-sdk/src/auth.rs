@@ -17,7 +17,7 @@ use crate::error::Error;
 ///
 /// Construct with [`Credentials::token`] or [`Credentials::password`]; a
 /// partial username/password pair is rejected.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct Credentials {
     token: Option<String>,
     username: Option<String>,
@@ -81,6 +81,12 @@ impl Credentials {
     /// True when any credential material is present.
     pub fn is_configured(&self) -> bool {
         self.token.is_some() || (self.username.is_some() && self.password.is_some())
+    }
+}
+
+impl fmt::Debug for Credentials {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
     }
 }
 
@@ -257,6 +263,14 @@ mod tests {
 
     #[test]
     fn credentials_display_never_leaks() {
+        use crate::config::ClientConfig;
+        for credentials in [
+            Credentials::token("secret-token"),
+            Credentials::password("secret-user", "secret-password"),
+        ] {
+            assert!(!format!("{credentials:?}").contains("secret-"));
+            assert!(!format!("{:#?}", ClientConfig::new(credentials)).contains("secret-"));
+        }
         let text = Credentials::password("alice", "s3cret").to_string();
         assert!(!text.contains("s3cret"));
         assert!(!text.contains("alice"));

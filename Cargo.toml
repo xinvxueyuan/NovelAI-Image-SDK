@@ -11,7 +11,7 @@ members = [
 exclude = ["bindings"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.100.0"
 repository = "https://github.com/xinvxueyuan/NovelAI-Image-SDK"
@@ -54,7 +54,8 @@ wreq = { version = "0.16.4", default-features = false, features = [
   "zstd",
 ] }
 wreq-util = "0.2.1"
-zip = { version = "9", default-features = false, features = ["deflate"] }
+# ZipIterable is a pre-index, bounded-memory API; zip requires an exact pin for it.
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 
 [profile.release]
 lto = "thin"

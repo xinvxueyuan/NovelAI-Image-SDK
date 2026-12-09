@@ -11,3 +11,5 @@ func openLibrary(path string) (uintptr, error) {
 	}
 	return uintptr(handle), nil
 }
+
+func closeLibrary(handle uintptr) { _ = syscall.FreeLibrary(syscall.Handle(handle)) }

@@ -403,3 +403,6 @@ async fn v5_rejects_vibe_references() {
     let err = client.generate(&request).await.unwrap_err();
     assert!(err.to_string().contains("not supported on V5"));
 }
+
+#[path = "regressions/generation.rs"]
+mod regressions;

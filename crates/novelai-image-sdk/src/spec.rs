@@ -114,7 +114,9 @@ pub struct GenerationRequestSpec {
     pub controlnet_condition: Option<String>,
     /// ControlNet model name.
     pub controlnet_model: Option<String>,
-    /// Vibe reference tokens. `null` and absence both mean none, because the
+    /// Vibe reference tokens from `encode_vibe`; supply `image:<base64>` for raw images.
+    /// Bare PNG/JPEG inputs remain supported; `token:<base64>` explicitly opts out of encoding.
+    /// `null` and absence both mean none, because the
     /// FFI boundaries emit `null` for omitted optional fields.
     pub references: Option<Vec<String>>,
     /// Per-reference information-extracted values.
@@ -152,7 +154,16 @@ pub struct GenerationRequestSpec {
 impl GenerationRequestSpec {
     /// Apply defaults and validate, producing the request the client sends.
     pub fn into_request(self) -> Result<GenerationRequest, Error> {
-        let mut builder = GenerationRequest::new(self.prompt.clone());
+        self.into_request_with_default(Model::V4_5)
+    }
+
+    /// Resolve an omitted model before model-specific validation and defaults.
+    /// An explicit model, including V4.5, always takes precedence.
+    pub fn into_request_with_default(
+        self,
+        default_model: Model,
+    ) -> Result<GenerationRequest, Error> {
+        let mut builder = GenerationRequest::new(self.prompt.clone()).model(default_model);
         if let Some(value) = self.base_caption.clone() {
             builder = builder.base_caption(Some(value));
         }

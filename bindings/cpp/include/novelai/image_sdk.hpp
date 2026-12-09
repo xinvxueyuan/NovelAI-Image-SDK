@@ -6,8 +6,8 @@
 // simdjson, ...) to build requests and parse results. The field names are the
 // same snake_case names the Python, Kotlin, Swift, Node and .NET bindings use.
 //
-// Link against the packaged `novelai_image_sdk_c` static library (or the shared
-// library on Linux/macOS) for the current platform.
+// Link against the packaged `novelai_image_sdk_c` native library for the current platform.
+// On Windows the release pairs an import library with a runtime DLL.
 
 #pragma once
 

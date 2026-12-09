@@ -124,7 +124,7 @@ fn client_call(client: &BlockingNovAiClient, method: &str, payload: Option<&str>
 }
 
 fn generate(client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
-    let request = request(payload)?;
+    let request = request(client, payload)?;
     let images = client
         .generate(&request)
         .map_err(|error| json::from_core(&error))?;
@@ -138,7 +138,7 @@ fn collect(client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
         max_events: Option<u32>,
     }
     let input: Input = parse(payload)?;
-    let request = into_request(input.request)?;
+    let request = into_request(client, input.request)?;
     let events = client
         .collect_generation(&request, input.max_events)
         .map_err(|error| json::from_core(&error))?;
@@ -159,8 +159,8 @@ fn collect(client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
     ))
 }
 
-fn resolve(_client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
-    let request = request(payload)?;
+fn resolve(client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
+    let request = request(client, payload)?;
     let payload = novelai_image_sdk::payload::build_generation_payload(&request);
     Ok(json!({
         "width": request.width,
@@ -174,7 +174,7 @@ fn resolve(_client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
     }))
 }
 
-fn estimate(_client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
+fn estimate(client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
     #[derive(Deserialize)]
     struct Input {
         request: GenerationRequestSpec,
@@ -182,7 +182,7 @@ fn estimate(_client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome {
         opus: bool,
     }
     let input: Input = parse(payload)?;
-    let request = into_request(input.request)?;
+    let request = into_request(client, input.request)?;
     Ok(json!({ "anlas": request.estimate_anlas_cost(input.opus) }))
 }
 
@@ -280,14 +280,21 @@ fn suggest_tags(client: &BlockingNovAiClient, payload: Option<&str>) -> Outcome 
         .map_err(|error| json::from_core(&error))
 }
 
-fn request(payload: Option<&str>) -> Result<novelai_image_sdk::models::GenerationRequest, Failure> {
-    into_request(parse(payload)?)
+fn request(
+    client: &BlockingNovAiClient,
+    payload: Option<&str>,
+) -> Result<novelai_image_sdk::models::GenerationRequest, Failure> {
+    into_request(client, parse(payload)?)
 }
 
 fn into_request(
+    client: &BlockingNovAiClient,
     spec: GenerationRequestSpec,
 ) -> Result<novelai_image_sdk::models::GenerationRequest, Failure> {
-    spec.into_request().map_err(|error| json::from_core(&error))
+    client
+        .inner()
+        .resolve_request(spec)
+        .map_err(|error| json::from_core(&error))
 }
 
 fn vocabulary<T: std::str::FromStr>(value: Option<&str>) -> Result<Option<T>, Failure>

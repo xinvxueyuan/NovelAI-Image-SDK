@@ -9,12 +9,9 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use base64::Engine as _;
 use lru::LruCache;
 use serde_json::{Map, Value};
-use sha2::Digest;
 use tokio::sync::OnceCell;
 
 use crate::auth::{TrackingHeaders, access_key};
@@ -24,7 +21,7 @@ use crate::error::Error;
 use crate::models::GenerationRequest;
 use crate::payload::build_generation_payload;
 use crate::response::{
-    GenerationEvent, NovelAIImage, check_status, is_zip, parse_messagepack_images, parse_zip_images,
+    GenerationEvent, NovelAIImage, is_zip, parse_messagepack_images, parse_zip_images,
 };
 
 /// A stream of generation events.
@@ -32,7 +29,10 @@ pub type GenerationStream =
     futures_util::stream::BoxStream<'static, Result<GenerationEvent, Error>>;
 
 /// The NovelAI API client. Cheap to clone; the underlying HTTP session and
-/// caches are shared.
+/// caches are shared. Buffered account/tag/login responses are limited to 4 MiB,
+/// Vibe encoder responses to 32 MiB, and buffered generation/image responses
+/// to 256 MiB of decoded transport bytes (with separate ZIP/frame bounds).
+/// For a large multi-event generation use the incremental stream instead.
 #[derive(Clone)]
 pub struct NovelAiClient {
     inner: Arc<Inner>,
@@ -89,6 +89,23 @@ impl NovelAiClient {
     pub fn config(&self) -> &ClientConfig {
         &self.inner.config
     }
+    /// Start a builder using this client's default model. A subsequent explicit
+    /// `model(...)` overrides it before model-specific validation runs.
+    pub fn generation_request(
+        &self,
+        prompt: impl Into<String>,
+    ) -> crate::models::GenerationRequestBuilder {
+        GenerationRequest::new(prompt).model(self.config().default_model)
+    }
+
+    /// Resolve a host request against this client's defaults without performing I/O.
+    pub fn resolve_request(
+        &self,
+        spec: crate::spec::GenerationRequestSpec,
+    ) -> Result<GenerationRequest, Error> {
+        spec.into_request_with_default(self.config().default_model)
+    }
+
     // ── auth ───────────────────────────────────────────────────────────────
 
     /// The bearer token, logging in with derived credentials if needed.
@@ -117,7 +134,7 @@ impl NovelAiClient {
                         None,
                         Some(Value::Object(body)),
                         None,
-                        None,
+                        body::BodyKind::Json,
                     )
                     .await?;
                 let value = json_object(&content)?;
@@ -142,8 +159,7 @@ impl NovelAiClient {
     /// Generate images. V3/Furry models hit the ZIP endpoint, V4+ the
     /// MessagePack stream endpoint; the response shape is sniffed either way.
     pub async fn generate(&self, request: &GenerationRequest) -> Result<Vec<NovelAIImage>, Error> {
-        let request = request.clone().normalize()?;
-        let prepared = self.prepare_references(request).await?;
+        let prepared = self.prepare_generation(request).await?;
         let endpoint = if prepared.model.is_v4() {
             Endpoint::ImageStream
         } else {
@@ -156,107 +172,10 @@ impl NovelAiClient {
                 true,
                 Some(build_generation_payload(&prepared)),
                 None,
-                None,
+                body::BodyKind::Media,
             )
             .await?;
         decode_images(&content)
-    }
-
-    /// Encode a vibe-transfer reference image into a reusable token.
-    ///
-    /// Results are cached (LRU) keyed by host, reference, information and
-    /// model, so repeated generations reuse one encode call.
-    pub async fn encode_vibe(
-        &self,
-        reference: &str,
-        information_extracted: f64,
-        model: Model,
-    ) -> Result<String, Error> {
-        let key = {
-            let digest = sha2::Sha256::digest(
-                format!(
-                    "{}\0{}\0{}\0{}",
-                    self.inner.config.image_base_url,
-                    reference,
-                    information_extracted,
-                    model.as_wire()
-                )
-                .as_bytes(),
-            );
-            hex(&digest)
-        };
-        // Scope the guard so it is provably released before the network await.
-        if let Some(cached) = {
-            let mut cache = self
-                .inner
-                .vibe_cache
-                .lock()
-                .map_err(|_| Error::config("vibe cache lock poisoned"))?;
-            cache.get(&key).cloned()
-        } {
-            return Ok(cached);
-        }
-
-        let mut body = Map::new();
-        body.insert("image".into(), Value::from(reference));
-        body.insert(
-            "information_extracted".into(),
-            Value::from(information_extracted),
-        );
-        body.insert("model".into(), Value::from(model.as_wire()));
-        let content = self
-            .request(
-                wreq::Method::POST,
-                &format!(
-                    "{}{}",
-                    self.inner.config.image_base_url,
-                    Endpoint::EncodeVibe.as_str()
-                ),
-                true,
-                Some(Value::Object(body)),
-                None,
-                None,
-            )
-            .await?;
-        let token = base64::engine::general_purpose::STANDARD.encode(&content);
-        {
-            let mut cache = self
-                .inner
-                .vibe_cache
-                .lock()
-                .map_err(|_| Error::config("vibe cache lock poisoned"))?;
-            cache.put(key, token.clone());
-        }
-        Ok(token)
-    }
-
-    async fn prepare_references(
-        &self,
-        mut request: GenerationRequest,
-    ) -> Result<GenerationRequest, Error> {
-        if !request.model.is_v4() || request.references.is_empty() {
-            return Ok(request);
-        }
-        if request.model.is_v5() {
-            return Err(Error::validation(
-                "vibe transfer is not supported on V5 models yet",
-            ));
-        }
-        let information = if request.reference_information.is_empty() {
-            vec![1.0; request.references.len()]
-        } else {
-            request.reference_information.clone()
-        };
-        let mut encoded = Vec::with_capacity(request.references.len());
-        for (index, reference) in request.references.iter().enumerate() {
-            encoded.push(
-                self.encode_vibe(reference, information[index], request.model)
-                    .await?,
-            );
-        }
-        request.references = encoded;
-        request.reference_information.clear();
-        Ok(request)
     }
 
     // ── transport ────────────────────────────────────────────────────────
@@ -314,14 +233,14 @@ impl NovelAiClient {
         authenticated: bool,
         json_body: Option<Value>,
         params: Option<&[(&str, &str)]>,
-        timeout: Option<Duration>,
+        kind: body::BodyKind,
     ) -> Result<Vec<u8>, Error> {
         let token = if authenticated {
             Some(self.access_token().await?)
         } else {
             None
         };
-        self.send(method, url, token.as_deref(), json_body, params, timeout)
+        self.send(method, url, token.as_deref(), json_body, params, kind)
             .await
     }
 
@@ -334,44 +253,29 @@ impl NovelAiClient {
         token: Option<&str>,
         json_body: Option<Value>,
         params: Option<&[(&str, &str)]>,
-        timeout: Option<Duration>,
+        kind: body::BodyKind,
     ) -> Result<Vec<u8>, Error> {
         let url = with_query(url, params);
         let mut builder = self.base_request(method, &url, token);
         if let Some(body) = json_body {
             builder = builder.json(&body);
         }
-        let timeout = timeout.unwrap_or(self.inner.config.timeout);
+        let timeout = self.inner.config.timeout;
 
-        let response = tokio::time::timeout(timeout, builder.send())
+        tokio::time::timeout(timeout, body::receive(builder, timeout, kind))
             .await
             .map_err(|_| Error::Timeout {
                 message: "NovelAI request timed out".into(),
             })?
-            .map_err(transport_error)?;
-        let status = response.status().as_u16();
-        let content = response.bytes().await.map_err(transport_error)?;
-        check_status(status, &content)?;
-        Ok(content.to_vec())
     }
 }
 
+mod body;
 mod stream;
 mod tools;
+mod vibe;
 
 // ── helpers ─────────────────────────────────────────────────────────────────
-
-/// Read a whole response body (used for error responses and streams).
-pub(super) async fn drain_body(
-    body: &mut (impl futures_util::Stream<Item = Result<bytes::Bytes, wreq::Error>> + Unpin),
-) -> Result<Vec<u8>, Error> {
-    use futures_util::StreamExt;
-    let mut collected = Vec::new();
-    while let Some(chunk) = body.next().await {
-        collected.extend_from_slice(&chunk.map_err(transport_error)?);
-    }
-    Ok(collected)
-}
 
 fn transport_error(error: wreq::Error) -> Error {
     let message = if error.is_timeout() {
@@ -449,16 +353,6 @@ fn percent_encode(value: &str) -> String {
             other => format!("%{other:02X}"),
         })
         .collect()
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
-            let _ = write!(out, "{b:02x}");
-            out
-        })
 }
 
 /// Headers sent with every request (for documentation and host integrations).

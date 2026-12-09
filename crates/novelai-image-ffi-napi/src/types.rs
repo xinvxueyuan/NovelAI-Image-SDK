@@ -165,12 +165,15 @@ pub struct GenerationRequest {
 }
 
 impl GenerationRequest {
-    pub(super) fn to_core(&self) -> Result<novelai_image_sdk::models::GenerationRequest> {
+    pub(super) fn to_core(
+        &self,
+        client: &novelai_image_sdk::client::NovelAiClient,
+    ) -> Result<novelai_image_sdk::models::GenerationRequest> {
         let json = serde_json::to_vec(self)
             .map_err(|e| napi::Error::from_reason(format!("request is not serializable: {e}")))?;
         let spec: GenerationRequestSpec = serde_json::from_slice(&json)
             .map_err(|e| napi::Error::from_reason(format!("request shape mismatch: {e}")))?;
-        spec.into_request().map_err(to_js_error)
+        client.resolve_request(spec).map_err(to_js_error)
     }
 }
 

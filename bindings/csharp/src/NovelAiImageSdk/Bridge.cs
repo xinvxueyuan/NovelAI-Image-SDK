@@ -12,11 +12,13 @@ internal static class Bridge
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
-    internal static JsonElement Call(IntPtr client, string method, object? payload)
+    internal static JsonElement Call(ClientHandle? client, string method, object? payload)
     {
         var encoded = payload is null ? null : JsonSerializer.Serialize(payload, Json);
         var output = default(Native.Buffer);
-        var status = Native.nai_call(client, method, encoded, ref output);
+        var status = client is null
+            ? Native.nai_call_stateless(IntPtr.Zero, method, encoded, ref output)
+            : Native.nai_call(client, method, encoded, ref output);
         if (status != 0)
         {
             throw new NovelAiException("internal", $"nai_call returned {status}", null, null, null);
@@ -31,7 +33,7 @@ internal static class Bridge
         throw ReadError(root);
     }
 
-    internal static T? Call<T>(IntPtr client, string method, object? payload)
+    internal static T? Call<T>(ClientHandle? client, string method, object? payload)
     {
         var value = Call(client, method, payload);
         if (value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
@@ -55,14 +57,15 @@ internal static class Bridge
             error.TryGetProperty("status", out var status) ? status.GetUInt16() : null);
     }
 
-    internal static IntPtr NewClient(string payload)
+    internal static ClientHandle NewClient(string payload)
     {
         var error = default(Native.Buffer);
         var handle = Native.nai_client_new(payload, ref error);
-        if (handle != IntPtr.Zero)
+        if (!handle.IsInvalid)
         {
             return handle;
         }
+        handle.Dispose();
         if (error.Data == IntPtr.Zero)
         {
             throw new NovelAiException("internal", "the native library rejected the client without details", null, null, null);

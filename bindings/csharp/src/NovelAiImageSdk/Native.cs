@@ -3,6 +3,19 @@ using System.Runtime.InteropServices;
 
 namespace NovelAiImageSdk;
 
+// P/Invoke takes a reference for the duration of each native call. Dispose is
+// idempotent and the native release cannot run while a call holds a reference.
+internal sealed class ClientHandle : Microsoft.Win32.SafeHandles.SafeHandleZeroOrMinusOneIsInvalid
+{
+    public ClientHandle() : base(ownsHandle: true) { }
+
+    protected override bool ReleaseHandle()
+    {
+        Native.nai_client_free(handle);
+        return true;
+    }
+}
+
 internal static class Native
 {
     private const string Library = "novelai_image_sdk_c";
@@ -37,12 +50,19 @@ internal static class Native
     }
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern IntPtr nai_client_new(
+    internal static extern ClientHandle nai_client_new(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string payload,
         ref Buffer error);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int nai_call(
+        ClientHandle client,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string method,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? payload,
+        ref Buffer output);
+
+    [DllImport(Library, EntryPoint = "nai_call", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int nai_call_stateless(
         IntPtr client,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string method,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? payload,

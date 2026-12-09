@@ -60,7 +60,7 @@ impl super::NovelAiClient {
                 true,
                 Some(Value::Object(body)),
                 None,
-                None,
+                super::body::BodyKind::Media,
             )
             .await?;
         first_image(content, &format!("{}.png", tool.as_wire()))
@@ -110,7 +110,7 @@ impl super::NovelAiClient {
                 true,
                 Some(Value::Object(body)),
                 None,
-                None,
+                super::body::BodyKind::Media,
             )
             .await?;
         first_image(content, "upscaled.png")
@@ -141,7 +141,7 @@ impl super::NovelAiClient {
                 true,
                 Some(Value::Object(body)),
                 None,
-                None,
+                super::body::BodyKind::Media,
             )
             .await?;
         first_image(content, &format!("{}.png", model.as_wire()))
@@ -170,7 +170,7 @@ impl super::NovelAiClient {
                 true,
                 None,
                 Some(&params),
-                None,
+                super::body::BodyKind::Json,
             )
             .await?;
         let value = json_object(&content)?;
@@ -213,7 +213,7 @@ impl super::NovelAiClient {
                 true,
                 None,
                 None,
-                None,
+                super::body::BodyKind::Json,
             )
             .await?;
         let value = json_object(&content)?;

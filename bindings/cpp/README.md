@@ -10,10 +10,15 @@ project(app LANGUAGES CXX)
 add_subdirectory(third_party/novelai)
 add_executable(app main.cpp)
 target_link_libraries(app PRIVATE novelai::novelai_image_sdk)
+novelai_deploy_runtime(app) # copies the DLL beside app.exe on Windows
 ```
 
 `add_subdirectory` picks `lib/<platform>/` for the host automatically. For a
-library you built yourself, pass `-DNOVELAI_SDK_C_LIBRARY=...`.
+library you built yourself, pass `-DNOVELAI_SDK_C_LIBRARY=...`. On Windows,
+point this at the MSVC import library (`.dll.lib`); its sibling `.dll` is
+deployed by the helper above. For a differently named import library, pass
+`-DNOVELAI_SDK_C_RUNTIME=.../novelai_image_sdk_c.dll` too. Ship the copied
+DLL with your executable. The helper is a no-op for static and non-Windows builds.
 
 ```cpp
 #include <cstdio>

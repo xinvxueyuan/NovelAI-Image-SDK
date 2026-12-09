@@ -31,7 +31,11 @@ uniffi::setup_scaffolding!();
 pub enum SdkError {
     /// The request is invalid.
     #[error("{reason}")]
-    Validation { reason: String },
+    Validation {
+        reason: String,
+        code: Option<String>,
+        explanation: Option<String>,
+    },
     /// Credentials are missing, invalid, or expired.
     #[error("{reason}")]
     Authentication {
@@ -44,13 +48,26 @@ pub enum SdkError {
     MissingToken { reason: String },
     /// The account has insufficient Anlas or no subscription.
     #[error("{reason}")]
-    InsufficientCredits { reason: String },
+    InsufficientCredits {
+        reason: String,
+        code: Option<String>,
+        explanation: Option<String>,
+    },
     /// The account hit a concurrency or rate limit.
     #[error("{reason}")]
-    Concurrency { reason: String },
+    Concurrency {
+        reason: String,
+        code: Option<String>,
+        explanation: Option<String>,
+    },
     /// NovelAI rejected or failed the request with another status.
     #[error("{reason}")]
-    Provider { reason: String },
+    Provider {
+        reason: String,
+        status: Option<u16>,
+        code: Option<String>,
+        explanation: Option<String>,
+    },
     /// A request exceeded its timeout.
     #[error("{reason}")]
     Timeout { reason: String },
@@ -71,40 +88,48 @@ pub enum SdkError {
 impl From<novelai_image_sdk::error::Error> for SdkError {
     fn from(error: novelai_image_sdk::error::Error) -> Self {
         use novelai_image_sdk::error::Error as E;
-        let code = |value: &Option<novelai_image_sdk::error::ErrorCode>| {
-            value.as_ref().map(ToString::to_string)
-        };
+        let reason = error.to_string();
+        let code = error.code().map(ToString::to_string);
+        let explanation = error.explanation().map(str::to_owned);
         match error {
-            E::Validation {
-                message,
-                code: c,
-                explanation,
-            } => {
-                let _ = (c, explanation);
-                Self::Validation { reason: message }
-            }
-            E::Authentication {
-                message,
-                code: c,
-                explanation,
-            } => Self::Authentication {
-                reason: message,
-                code: code(&c),
+            E::Validation { .. } => Self::Validation {
+                reason,
+                code,
                 explanation,
             },
-            E::MissingToken { message } => Self::MissingToken { reason: message },
-            E::InsufficientCredits { message, .. } => Self::InsufficientCredits { reason: message },
-            E::Concurrency { message, .. } => Self::Concurrency { reason: message },
-            E::Provider { message, .. } => Self::Provider { reason: message },
-            E::Timeout { message } => Self::Timeout { reason: message },
-            E::Transport { message } => Self::Transport { reason: message },
-            E::Response { message } => Self::Response { reason: message },
-            E::Image { message } => Self::Image { reason: message },
-            E::Config { message } => Self::Config { reason: message },
-            // `Error` is #[non_exhaustive]; surface future variants as provider
-            // failures rather than panicking at the FFI boundary.
-            other => Self::Provider {
-                reason: other.to_string(),
+            E::Authentication { .. } => Self::Authentication {
+                reason,
+                code,
+                explanation,
+            },
+            E::MissingToken { .. } => Self::MissingToken { reason },
+            E::InsufficientCredits { .. } => Self::InsufficientCredits {
+                reason,
+                code,
+                explanation,
+            },
+            E::Concurrency { .. } => Self::Concurrency {
+                reason,
+                code,
+                explanation,
+            },
+            E::Provider { status, .. } => Self::Provider {
+                reason,
+                status,
+                code,
+                explanation,
+            },
+            E::Timeout { .. } => Self::Timeout { reason },
+            E::Transport { .. } => Self::Transport { reason },
+            E::Response { .. } => Self::Response { reason },
+            E::Image { .. } => Self::Image { reason },
+            E::Config { .. } => Self::Config { reason },
+            // Keep future domain failures diagnosable without panicking across FFI.
+            _ => Self::Provider {
+                reason,
+                status: None,
+                code,
+                explanation,
             },
         }
     }
@@ -123,7 +148,8 @@ struct NovelAiClientInner {
     client: NovelAiClientCore,
 }
 
-#[uniffi::export]
+// Foreign event loops poll UniFFI futures directly; enter a Tokio reactor on each poll.
+#[uniffi::export(async_runtime = "tokio")]
 impl NovelAiClient {
     /// Build a client and verify the credentials shape.
     #[uniffi::constructor]
@@ -145,7 +171,7 @@ impl NovelAiClient {
     /// Generate images; V3/Furry return ZIP, V4+/V5 return MessagePack, both
     /// auto-sniffed.
     pub async fn generate(&self, request: GenerationRequest) -> Result<Vec<Image>, SdkError> {
-        let request = request.to_core()?;
+        let request = request.to_core(&self.inner.client)?;
         let images = self
             .inner
             .client
@@ -162,6 +188,7 @@ impl NovelAiClient {
     }
 
     /// Collect a streaming generation into its events (V4+ / V5 only).
+    /// A zero limit validates the request locally but does not start generation.
     ///
     /// The Rust core exposes a true incremental stream, but UniFFI has no
     /// streaming export; like the napi boundary's `collect_generation`, this
@@ -174,7 +201,10 @@ impl NovelAiClient {
     ) -> Result<Vec<GenerationEvent>, SdkError> {
         use futures_util::{StreamExt, TryStreamExt};
 
-        let request = request.to_core()?;
+        let request = request.to_core(&self.inner.client)?;
+        if max_events == Some(0) {
+            return Ok(Vec::new());
+        }
         let stream = self
             .inner
             .client
@@ -191,7 +221,7 @@ impl NovelAiClient {
 
     /// Resolve a request without sending it (validation + defaults + payload).
     pub fn resolve_request(&self, request: GenerationRequest) -> Result<ResolvedRequest, SdkError> {
-        let request = request.to_core()?;
+        let request = request.to_core(&self.inner.client)?;
         let payload = novelai_image_sdk::payload::build_generation_payload(&request);
         Ok(ResolvedRequest {
             width: request.width,
@@ -211,7 +241,7 @@ impl NovelAiClient {
         request: GenerationRequest,
         opus: bool,
     ) -> Result<AnlasEstimate, SdkError> {
-        let request = request.to_core()?;
+        let request = request.to_core(&self.inner.client)?;
         Ok(AnlasEstimate {
             anlas: request.estimate_anlas_cost(opus),
         })

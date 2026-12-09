@@ -6,19 +6,28 @@ built with napi-rs over the Rust core.
 ```js
 const { NovelAiClient } = require("@xinvxueyuan/novelai-image-sdk");
 
-const client = new NovelAiClient({ token: process.env.NOVELAI_TOKEN }, null);
+async function main() {
+  const client = new NovelAiClient({ token: process.env.NOVELAI_TOKEN }, null);
 
-const request = { prompt: "1girl, smile", width: 832, height: 1216 };
+  const request = { prompt: "1girl, smile", width: 832, height: 1216 };
 
-// Validate and inspect without sending anything.
-const resolved = client.resolveRequest(request);
-console.log(resolved.width, resolved.payloadJson);
-console.log(client.estimateAnlasCost(request, false));
+  // Validate and inspect without sending anything.
+  const resolved = client.resolveRequest(request);
+  console.log(resolved.width, resolved.payloadJson);
+  console.log(client.estimateAnlasCost(request, false));
 
-const images = await client.generate(request);
-for (const image of images) {
-  await require("node:fs/promises").writeFile(image.filename, image.data);
+  const images = await client.generate(request);
+  // Choose local names and never overwrite an existing file.
+  for (const [i, image] of images.entries()) {
+    const name = "image-" + String(i + 1).padStart(3, "0") + ".png";
+    await require("node:fs/promises").writeFile(name, image.data, { flag: "wx" });
+  }
 }
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
 ```
 
 Requires Node.js `>= 20.17`. Every field of `GenerationRequest` is optional; the

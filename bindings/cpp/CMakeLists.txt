@@ -1,62 +1,81 @@
 cmake_minimum_required(VERSION 3.20)
 project(novelai_image_sdk_cpp VERSION 0.3.1 LANGUAGES CXX)
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/NovelAIRuntime.cmake")
+
 add_library(novelai_image_sdk INTERFACE)
 add_library(novelai::novelai_image_sdk ALIAS novelai_image_sdk)
 target_include_directories(novelai_image_sdk INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:include>)
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_features(novelai_image_sdk INTERFACE cxx_std_17)
 
-set(NOVELAI_SDK_C_LIBRARY "" CACHE FILEPATH
-    "Path to the novelai_image_sdk_c library built by cargo")
+set(NOVELAI_SDK_C_LIBRARY "" CACHE FILEPATH "Path to a locally built C ABI linker library")
+set(NOVELAI_SDK_C_RUNTIME "" CACHE FILEPATH "Windows DLL paired with a custom import library")
 
 if(NOVELAI_SDK_C_LIBRARY)
-    # A source build points at target/release directly.
-    target_link_libraries(novelai_image_sdk INTERFACE "${NOVELAI_SDK_C_LIBRARY}")
+    set(native_lib "${NOVELAI_SDK_C_LIBRARY}")
 else()
-    # The release tarball carries lib/<platform>/ beside include/. Pick the one
-    # that matches the host, the way the Go module and the NuGet package do.
-    if(WIN32)
-        set(novelai_platform win-x64)
-        set(novelai_library novelai_image_sdk_c.dll.lib)
-    elseif(APPLE)
-        if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-            set(novelai_platform mac-arm64)
+    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT
+       "${CMAKE_GENERATOR_PLATFORM};${CMAKE_SYSTEM_PROCESSOR}" MATCHES "[Aa][Rr][Mm]")
+        set(path "win-x64/novelai_image_sdk_c.dll.lib")
+    elseif(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
+            set(arch arm64)
+        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+            set(arch x64)
         else()
-            set(novelai_platform mac-x64)
+            message(FATAL_ERROR "No packaged native library for ${CMAKE_SYSTEM_PROCESSOR}")
         endif()
-        set(novelai_library libnovelai_image_sdk_c.dylib)
+        if(APPLE)
+            set(path "mac-${arch}/libnovelai_image_sdk_c.dylib")
+        else()
+            set(path "linux-${arch}/libnovelai_image_sdk_c.so")
+        endif()
     else()
-        if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-            set(novelai_platform linux-arm64)
-        else()
-            set(novelai_platform linux-x64)
-        endif()
-        set(novelai_library libnovelai_image_sdk_c.so)
+        message(FATAL_ERROR "No packaged native library for this target; specify NOVELAI_SDK_C_LIBRARY")
     endif()
-
-    set(novelai_library_path "${CMAKE_CURRENT_SOURCE_DIR}/lib/${novelai_platform}/${novelai_library}")
-    if(NOT EXISTS "${novelai_library_path}")
-        message(FATAL_ERROR
-            "no native library for ${novelai_platform}; expected ${novelai_library_path}. "
-            "Set NOVELAI_SDK_C_LIBRARY to the library built by "
-            "`cargo build -p novelai-image-ffi-c --release`.")
-    endif()
-    target_link_libraries(novelai_image_sdk INTERFACE "${novelai_library_path}")
+    set(native_lib "${CMAKE_CURRENT_SOURCE_DIR}/lib/${path}")
 endif()
+if(NOT EXISTS "${native_lib}")
+    message(FATAL_ERROR "Missing C ABI library: ${native_lib}; specify NOVELAI_SDK_C_LIBRARY")
+endif()
+
+set(native_dll "${NOVELAI_SDK_C_RUNTIME}")
+if(WIN32 AND NOT native_dll AND native_lib MATCHES "\\.dll\\.lib$")
+    # Rust/MSVC places name.dll beside name.dll.lib.
+    string(REGEX REPLACE "\\.lib$" "" native_dll "${native_lib}")
+endif()
+if(native_dll AND NOT EXISTS "${native_dll}")
+    message(FATAL_ERROR "Missing C ABI runtime DLL: ${native_dll}; specify NOVELAI_SDK_C_RUNTIME")
+endif()
+
+novelai_import_native("${native_lib}" "${native_dll}")
+target_link_libraries(novelai_image_sdk INTERFACE novelai::c_native)
 
 option(NOVELAI_SDK_BUILD_TESTS "Build the C++ smoke test" OFF)
 if(NOVELAI_SDK_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/smoke.cpp")
     enable_testing()
     add_executable(novelai_smoke tests/smoke.cpp)
     target_link_libraries(novelai_smoke PRIVATE novelai_image_sdk)
+    novelai_deploy_runtime(novelai_smoke)
     add_test(NAME novelai_smoke COMMAND novelai_smoke)
 endif()
 
-include(GNUInstallDirs)
-install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+set(cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/novelai-image-sdk")
+get_filename_component(native_lib_name "${native_lib}" NAME)
+get_filename_component(native_dll_name "${native_dll}" NAME)
+install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(FILES "${native_lib}" DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+if(native_dll)
+    install(FILES "${native_dll}" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()
 install(TARGETS novelai_image_sdk EXPORT novelai_image_sdkTargets)
-install(EXPORT novelai_image_sdkTargets
-    NAMESPACE novelai::
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/novelai-image-sdk)
+install(EXPORT novelai_image_sdkTargets NAMESPACE novelai:: DESTINATION "${cmake_dir}")
+configure_package_config_file(cmake/novelai-image-sdkConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/novelai-image-sdkConfig.cmake"
+    INSTALL_DESTINATION "${cmake_dir}" PATH_VARS CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_BINDIR)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/novelai-image-sdkConfig.cmake"
+    cmake/NovelAIRuntime.cmake DESTINATION "${cmake_dir}")

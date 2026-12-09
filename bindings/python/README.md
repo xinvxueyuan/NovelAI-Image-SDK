@@ -4,50 +4,58 @@ Python bindings for [`novelai-image-sdk`](https://github.com/xinvxueyuan/NovelAI
 built with UniFFI over the Rust core.
 
 ```python
+import asyncio
+import os
+
 from novelai_image_sdk import (
     Credentials,
     GenerationRequest,
     NovelAiClient,
 )
 
-client = NovelAiClient(Credentials(token="YOUR_TOKEN"), None)
-request = GenerationRequest(
-    prompt="1girl, smile",
-    base_caption=None,
-    model=None,
-    action=None,
-    negative_prompt=None,
-    width=832,
-    height=1216,
-    n_samples=None,
-    steps=None,
-    scale=None,
-    sampler=None,
-    seed=None,
-    extra_noise_seed=None,
-    noise_schedule=None,
-    quality=None,
-    uc_preset=None,
-    cfg_rescale=None,
-    image=None,
-    mask=None,
-    strength=None,
-    noise=None,
-    references=None,
-    reference_information=None,
-    estimate_only=None,
-    # 0.2.0 fields default to `None`, so they may be omitted: smea,
-    # smea_dynamic, auto_smea, character_prompts, prefer_brownian, ...
-)
+async def main():
+    client = NovelAiClient(Credentials(token=os.environ["NOVELAI_TOKEN"], username=None, password=None), None)
+    request = GenerationRequest(
+        prompt="1girl, smile",
+        base_caption=None,
+        model=None,
+        action=None,
+        negative_prompt=None,
+        width=832,
+        height=1216,
+        n_samples=None,
+        steps=None,
+        scale=None,
+        sampler=None,
+        seed=None,
+        extra_noise_seed=None,
+        noise_schedule=None,
+        quality=None,
+        uc_preset=None,
+        cfg_rescale=None,
+        image=None,
+        mask=None,
+        strength=None,
+        noise=None,
+        references=None,
+        reference_information=None,
+        estimate_only=None,
+        # 0.2.0 fields default to `None`, so they may be omitted: smea,
+        # smea_dynamic, auto_smea, character_prompts, prefer_brownian, ...
+    )
 
-# Validate and inspect without sending anything.
-resolved = client.resolve_request(request)
-print(resolved.width, resolved.effective_prompt)
-print(client.estimate_anlas_cost(request, False).anlas)
+    # Validate and inspect without sending anything.
+    resolved = client.resolve_request(request)
+    print(resolved.width, resolved.effective_prompt)
+    print(client.estimate_anlas_cost(request, False).anlas)
 
-for image in client.generate(request):
-    with open(image.filename, "wb") as handle:
-        handle.write(bytes(image.data))
+    # Choose local names and never overwrite an existing file.
+    for i, image in enumerate(await client.generate(request), start=1):
+        with open(f"image-{i:03d}.png", "xb") as handle:
+            handle.write(bytes(image.data))
+
+
+asyncio.run(main())
 ```
 
 `GenerationRequest` mirrors the Rust record, so the pre-0.2.0 fields stay
@@ -100,6 +108,18 @@ request = GenerationRequest(
 Real-time generation (V4+ / V5) is exposed as `collect_generation`, because
 UniFFI has no streaming export. It drains the event stream into a list; pass
 `max_events` to cap how many events cross the boundary.
+
+## Building a wheel from source
+
+From the repository root, regenerate the Python wrapper from the current Rust
+sources before **every** source build. A previously generated, ignored wrapper
+may have different API checksums from the native library.
+
+```sh
+cargo run -p xtask -- bindings --language python --release
+python -c "from shutil import copyfile; copyfile('LICENSE', 'bindings/python/LICENSE')"
+python -m build --wheel bindings/python
+```
 
 ## Transport
 

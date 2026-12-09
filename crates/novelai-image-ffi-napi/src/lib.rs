@@ -127,7 +127,7 @@ impl NovelAiClient {
     /// Generate images.
     #[napi]
     pub async fn generate(&self, request: GenerationRequest) -> Result<Vec<Image>> {
-        let request = request.to_core()?;
+        let request = request.to_core(&self.inner)?;
         let images = self.inner.generate(&request).await.map_err(to_js_error)?;
         Ok(images
             .into_iter()
@@ -139,6 +139,7 @@ impl NovelAiClient {
     }
 
     /// Collect a streaming generation into an array of events.
+    /// A zero limit validates the request locally but does not start generation.
     ///
     /// Node gets the buffered form in v0.1; the Rust core exposes the true
     /// incremental stream, and a callback/`AsyncIterator` surface is planned
@@ -149,7 +150,10 @@ impl NovelAiClient {
         request: GenerationRequest,
         max_events: Option<u32>,
     ) -> Result<Vec<GenerationEvent>> {
-        let request = request.to_core()?;
+        let request = request.to_core(&self.inner)?;
+        if max_events == Some(0) {
+            return Ok(Vec::new());
+        }
         let stream = self
             .inner
             .stream_generation(&request)
@@ -161,7 +165,7 @@ impl NovelAiClient {
     /// Validate and resolve a request without sending it.
     #[napi]
     pub fn resolve_request(&self, request: GenerationRequest) -> Result<ResolvedRequest> {
-        let request = request.to_core()?;
+        let request = request.to_core(&self.inner)?;
         let payload = novelai_image_sdk::payload::build_generation_payload(&request);
         Ok(ResolvedRequest {
             width: request.width,
@@ -182,7 +186,7 @@ impl NovelAiClient {
         request: GenerationRequest,
         opus: Option<bool>,
     ) -> Result<u32> {
-        let request = request.to_core()?;
+        let request = request.to_core(&self.inner)?;
         Ok(request.estimate_anlas_cost(opus.unwrap_or(false)))
     }
 

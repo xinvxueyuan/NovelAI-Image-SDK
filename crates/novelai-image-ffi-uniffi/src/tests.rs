@@ -119,5 +119,58 @@ fn errors_keep_preformatted_messages() {
         code: Some(novelai_image_sdk::error::ErrorCode::Http(401)),
         explanation: Some("authentication failed".into()),
     });
-    assert!(err.to_string().contains("NovelAI HTTP 401"));
+    assert_eq!(
+        err.to_string(),
+        "NovelAI HTTP 401: Unauthorized [code 401: authentication failed]"
+    );
+    assert!(
+        matches!(err, SdkError::Authentication { code: Some(ref code), explanation: Some(ref explanation), .. }
+        if code == "401" && explanation == "authentication failed")
+    );
+    let provider = novelai_image_sdk::error::Error::Provider {
+        message: "conflict".into(),
+        status: Some(409),
+        code: Some(novelai_image_sdk::error::ErrorCode::Api(
+            "MODEL_BUSY".into(),
+        )),
+        explanation: None,
+    };
+    let display = provider.to_string();
+    let err = SdkError::from(provider);
+    assert_eq!(err.to_string(), display);
+    assert!(
+        matches!(err, SdkError::Provider { status: Some(409), code: Some(ref code), .. }
+        if code == "MODEL_BUSY")
+    );
+}
+
+#[test]
+fn credentials_never_format_their_contents() {
+    let secret = "private-test-sentinel";
+    for token in [None, Some(secret.to_owned())] {
+        let credentials = Credentials {
+            token,
+            username: Some(secret.to_owned()),
+            password: Some(secret.to_owned()),
+        };
+        assert!(!format!("{credentials}").contains(secret));
+        assert!(!format!("{credentials:?}").contains(secret));
+    }
+}
+
+#[test]
+fn optional_model_is_resolved_using_its_client() {
+    let mut config = CoreConfig::new(novelai_image_sdk::auth::Credentials::token("test"));
+    config.default_model = core::Model::V3;
+    let client = NovelAiClientCore::new(config).unwrap();
+    let input = GenerationRequest {
+        prompt: "test".into(),
+        ..Default::default()
+    };
+    assert_eq!(input.to_core(&client).unwrap().model, core::Model::V3);
+    let explicit = GenerationRequest {
+        model: Some(core::Model::V4_5.as_wire().into()),
+        ..input
+    };
+    assert_eq!(explicit.to_core(&client).unwrap().model, core::Model::V4_5);
 }

@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-09
+
+### Fixed
+
+- Restore async UniFFI calls and retain structured service error details. Regenerate and ship bindings with the matching native library.
+- Redact credentials in supported diagnostic representations, enforce request and response limits, and prevent estimate-only or zero-event calls from starting image generation.
+- Respect client model defaults, report conservative V5 pricing when credit is unknown, and reuse encoded Vibe references safely.
+- Make native handle cleanup and output file creation safe, repair Go library discovery and Python wheel loading, and deploy the Windows C++ runtime next to the application.
+- Verify the exact release source and immutable asset checksums before publishing. Expand installed-package, local HTTP, and release regression coverage.
+
 ## [0.3.1] - 2026-12-08
 
 Repairs the C++ package 0.3.0 published.

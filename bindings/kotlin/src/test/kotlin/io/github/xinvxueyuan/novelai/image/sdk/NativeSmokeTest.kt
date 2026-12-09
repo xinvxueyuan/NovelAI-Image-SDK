@@ -10,6 +10,15 @@ import kotlin.test.assertTrue
 
 class NativeSmokeTest {
     @Test
+    fun `formatting credentials does not expose their values`() {
+        NativeLoader.load()
+        val secret = "example-secret-marker"
+        for (creds in listOf(Credentials(secret, null, null), Credentials(null, secret, secret))) {
+            assertTrue(secret !in creds.toString())
+        }
+    }
+
+    @Test
     fun `native library loads and answers`() {
         NativeLoader.load()
 

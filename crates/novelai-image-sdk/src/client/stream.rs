@@ -21,8 +21,7 @@ impl super::NovelAiClient {
         &self,
         request: &GenerationRequest,
     ) -> Result<GenerationStream, Error> {
-        let request = request.clone().normalize()?;
-        let prepared = self.prepare_references(request).await?;
+        let prepared = self.prepare_generation(request).await?;
         if !prepared.model.is_v4() {
             return Err(Error::validation(
                 "real-time generation requires a V4+ / V5 model",
@@ -55,7 +54,7 @@ impl super::NovelAiClient {
         let status = response.status().as_u16();
         let mut body = response.bytes_stream();
         if status >= 400 {
-            check_status(status, &super::drain_body(&mut body).await?)?;
+            check_status(status, &super::body::error_body(&mut body, timeout).await?)?;
         }
         let stream = async_stream::try_stream! {
             let mut parser = MessagePackStreamParser::new();

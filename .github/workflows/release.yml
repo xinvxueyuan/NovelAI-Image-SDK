@@ -1,8 +1,7 @@
 name: Release
 
-# A tag push is the only way to release. The `validate` job refuses a tag whose
-# manifests disagree with the crate version, so a half-synced release fails
-# before anything is published.
+# Push a version tag, or dispatch against the same tagged commit. Preview runs
+# are allowed on arbitrary branches and never publish.
 
 on:
   push:
@@ -21,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -42,11 +41,14 @@ jobs:
         with:
           toolchain: "1.100.0"
 
-      - name: The tag must match the manifest version
+      - name: The requested version must match the manifest
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          if [ -n "${{ inputs.version }}" ]; then tag="${{ inputs.version }}"; fi
+          if [ -n "$INPUT_VERSION" ]; then tag="$INPUT_VERSION"; fi
           manifest=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml \
             | grep -m1 '^version' | sed 's/.*= *"\(.*\)"/\1/')
           echo "tag=$tag manifest=$manifest"
@@ -55,25 +57,16 @@ jobs:
             exit 1
           fi
           echo "version=$tag" >> "$GITHUB_OUTPUT"
-          # A tag push always publishes; a manual run publishes only when the
-          # caller turned dry-run off.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "dry_run=${{ inputs.dry_run }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "dry_run=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "dry_run=$DRY_RUN" >> "$GITHUB_OUTPUT"
 
       - name: Manifests must agree
         run: cargo run -p xtask -- sync-versions --check
 
-      - name: The tag must point at a commit on main
-        if: github.event_name != 'workflow_dispatch'
-        run: |
-          git fetch --quiet origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::the tagged commit is not on main"
-            exit 1
-          fi
+      - name: Formal releases must build the exact tagged commit on main
+        if: steps.version.outputs.dry_run == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/check_release_ref.py "$VERSION"
 
       - name: Release notes must exist
         if: steps.version.outputs.dry_run == 'false'
@@ -92,7 +85,7 @@ jobs:
 
   crate:
     name: crates.io
-    needs: [validate, test]
+    needs: [validate, integrity]
     runs-on: ubuntu-26.04
     environment: release
     permissions:
@@ -223,6 +216,18 @@ jobs:
           mv wheelhouse/*.whl dist/
           rmdir wheelhouse
           ls dist/
+      - name: Install and exercise the final wheel on its target OS
+        shell: bash
+        run: |
+          set -euo pipefail
+          py=python
+          if [ -x /opt/python/cp313-cp313/bin/python ]; then py=/opt/python/cp313-cp313/bin/python; fi
+          "$py" -m venv .venv-wheel-test
+          testpy=.venv-wheel-test/bin/python
+          if [ "$RUNNER_OS" = Windows ]; then testpy=.venv-wheel-test/Scripts/python.exe; fi
+          "$testpy" -m pip install --no-index --no-deps bindings/python/dist/*.whl
+          "$testpy" -I scripts/smoke_wheel.py
+          "$testpy" -I bindings/python/tests/test_quickstart.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ matrix.os }}
@@ -230,7 +235,7 @@ jobs:
 
   pypi:
     name: PyPI
-    needs: [validate, python-wheels]
+    needs: [validate, python-wheels, integrity]
     runs-on: ubuntu-26.04
     environment: release
     # PyPI Trusted Publishing: no token, the OIDC identity is the credential.
@@ -248,7 +253,7 @@ jobs:
           python -m twine check dist/*
           # PyPI refuses `linux_x86_64`; catch it here rather than after the
           # upload has half-succeeded.
-          if ls dist/*linux_x86_64.whl dist/*linux_aarch64.whl >/dev/null 2>&1; then
+          if compgen -G 'dist/*-linux_*.whl' >/dev/null; then
             echo "::error::a bare linux_* wheel is in dist; PyPI will reject it"
             exit 1
           fi
@@ -260,11 +265,14 @@ jobs:
           failed = False
           for path in sorted(__import__("glob").glob("dist/*.whl")):
               names = zipfile.ZipFile(path).namelist()
-              has_module = any(n.endswith("novelai_image_sdk_ffi.py") for n in names)
-              has_native = any(
-                  n.endswith(("novelai_image_sdk_ffi.dll", "novelai_image_sdk_ffi.so", "novelai_image_sdk_ffi.dylib"))
-                  for n in names
-              )
+              has_module = "novelai_image_sdk/novelai_image_sdk_ffi.py" in names
+              if "-win_" in path:
+                  lib = "novelai_image_sdk_ffi.dll"
+              elif "-macosx_" in path:
+                  lib = "libnovelai_image_sdk_ffi.dylib"
+              else:
+                  lib = "libnovelai_image_sdk_ffi.so"
+              has_native = f"novelai_image_sdk/{lib}" in names
               if not (has_module and has_native):
                   print(f"::error::{path} is missing the module or the native library", file=sys.stderr)
                   failed = True
@@ -341,7 +349,7 @@ jobs:
 
   npm-publish:
     name: npm publish
-    needs: [validate, npm]
+    needs: [validate, npm, integrity]
     runs-on: ubuntu-26.04
     environment: release
     permissions:
@@ -371,6 +379,7 @@ jobs:
           test -f index.js
           test -f index.d.ts
           node --check index.js
+          node test-quickstart.cjs
       - name: Install the napi CLI
         working-directory: bindings/node
         shell: bash
@@ -573,7 +582,7 @@ jobs:
 
   maven:
     name: Maven Central
-    needs: [validate, test, kotlin, kotlin-native]
+    needs: [validate, integrity, kotlin, kotlin-native]
     runs-on: ubuntu-26.04
     environment: release
     steps:
@@ -834,21 +843,22 @@ jobs:
         env:
           CHECKSUM: ${{ steps.checksum.outputs.checksum }}
           VERSION: ${{ needs.validate.outputs.version }}
+          DRY_RUN: ${{ needs.validate.outputs.dry_run }}
         run: |
           set -euo pipefail
           grep -q "releases/download/v$VERSION/" Package.swift || {
             echo "::error::Package.swift url does not point at this release"
             exit 1
           }
-          # SwiftPM verifies the binary target against `checksum`, but the tag
-          # is immutable and the archive is built here, after the commit was
-          # pushed. `docs/releasing.md` has the maintainer pre-compute this
-          # value with a dry run; if a rebuild ever produces different bytes,
-          # say so loudly instead of failing after every registry published.
-          if grep -q "$CHECKSUM" Package.swift; then
-            echo "Package.swift already carries the checksum of this build"
+          # A preview computes the checksum so the maintainer can pin it.
+          # A real release must match that pin before any store publishes.
+          if grep -Eq "^[[:space:]]*checksum:[[:space:]]*\"$CHECKSUM\"" Package.swift; then
+            echo "SwiftPM pin matches this build"
+          elif [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::Pin this preview checksum in Package.swift: $CHECKSUM"
           else
-            echo "::warning::Package.swift checksum is stale; update it to $CHECKSUM and publish a patch release"
+            echo "::error::SwiftPM pin differs; refusing to publish"
+            exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -915,7 +925,7 @@ jobs:
           version="${{ needs.validate.outputs.version }}"
           mkdir -p dist pkg/include pkg/lib
           cp -r bindings/cpp/include/. pkg/include/
-          cp bindings/cpp/CMakeLists.txt pkg/
+          cp -r bindings/cpp/cmake bindings/cpp/CMakeLists.txt bindings/cpp/README.md pkg/
           for dir in c-libs/c-native-*; do
             tag="${dir##*c-native-}"
             mkdir -p "pkg/lib/$tag"
@@ -942,20 +952,8 @@ jobs:
     name: .NET package
     needs: [validate, c-native]
     runs-on: ubuntu-26.04
-    # Either credential works: a NuGet trusted-publishing policy (OIDC, no
-    # secret) or a long-lived NUGET_API_KEY. The policy wins when both exist.
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      NUGET_USER: ${{ secrets.NUGET_USER }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
-        id: nuget
-        if: needs.validate.outputs.dry_run == 'false' && env.NUGET_USER != ''
-        with:
-          user: ${{ env.NUGET_USER }}
       - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
         with:
           dotnet-version: "8.0.x"
@@ -982,9 +980,72 @@ jobs:
       - name: Pack the NuGet package
         working-directory: bindings/csharp
         run: dotnet pack src/NovelAiImageSdk -c Release -o dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: csharp-package
+          path: bindings/csharp/dist/*.nupkg
+
+  cpp-consumer:
+    name: Windows C++ release consumer
+    needs: [c-package]
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: c-packages
+          path: c-packages
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Link the unpacked package and start its consumer
+        shell: bash
+        run: python scripts/smoke_cpp_package.py c-packages/*.tar.gz
+
+  integrity:
+    name: Release integrity preflight
+    needs: [validate, python-wheels, npm, swift, cpp-consumer, csharp]
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+      - name: Check inventory and pinned SHA-256 before any registry writes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          MODE: ${{ needs.validate.outputs.dry_run == 'true' && 'preview' || 'check' }}
+        run: python3 scripts/release_assets.py "$MODE" "$VERSION" artifacts
+
+  nuget:
+    name: NuGet publish
+    needs: [validate, integrity, csharp]
+    if: needs.validate.outputs.dry_run == 'false'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      NUGET_USER: ${{ secrets.NUGET_USER }}
+    steps:
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: nuget
+        if: needs.validate.outputs.dry_run == 'false' && env.NUGET_USER != ''
+        with:
+          user: ${{ env.NUGET_USER }}
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d # v5.0.0
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: csharp-package
+          path: dist
       - name: Publish to NuGet
         if: needs.validate.outputs.dry_run == 'false'
-        working-directory: bindings/csharp
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY || secrets.NUGET_API_KEY }}
         run: |
@@ -996,14 +1057,11 @@ jobs:
             --api-key "$NUGET_API_KEY" \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: csharp-package
-          path: bindings/csharp/dist/*.nupkg
 
   github-release:
     name: GitHub release
-    needs: [validate, test, python-wheels, pypi, npm-publish, maven, swift, c-package, csharp]
+    needs: [validate, integrity, crate, pypi, npm-publish, maven, nuget]
+    if: needs.validate.outputs.dry_run == 'false'
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -1014,64 +1072,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
-      - name: Create the release
-        if: needs.validate.outputs.dry_run == 'false'
+      - name: Recheck and publish missing assets without overwriting
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          version="${{ needs.validate.outputs.version }}"
-          # A rerun is the normal repair path for a sibling job, and by then the
-          # release (and its assets) already exist. `create` would fail on that,
-          # so only create it when absent, then upload what is missing.
-          if gh release view "v$version" >/dev/null 2>&1; then
-            gh release upload "v$version" \
-              artifacts/**/*.whl artifacts/**/*.node artifacts/**/*.zip \
-              artifacts/**/*.nupkg artifacts/**/*.tar.gz \
-              artifacts/**/novelai_image_sdk_c-* \
-              --clobber
-          else
-            gh release create "v$version" \
-              --title "v$version" \
-              --notes-file "release-notes/$version.json" \
-              artifacts/**/*.whl artifacts/**/*.node artifacts/**/*.zip \
-              artifacts/**/*.nupkg artifacts/**/*.tar.gz \
-              artifacts/**/novelai_image_sdk_c-*
-          fi
-      - name: The published artifacts must be reachable
-        if: needs.validate.outputs.dry_run == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # A release that "succeeds" while an asset 404s is exactly how 0.2.0
-        # shipped a broken Swift package and a JAR nobody could load.
-        run: |
-          set -euo pipefail
-          version="${{ needs.validate.outputs.version }}"
-          # Every asset that shipped broken in 0.2.0, plus the rest: a release
-          # that succeeds while a binding 404s is the exact failure mode this
-          # whole PR exists to stop.
-          assets=(
-            "NovelAIImageSDK.xcframework.zip"
-            "NovelAiImageSdk.$version.nupkg"
-            "novelai-image-sdk-cpp-$version.tar.gz"
-            "novelai_image_sdk_c-win-x64.dll"
-            "novelai_image_sdk_c-linux-x64.so"
-            "novelai_image_sdk_c-mac-arm64.dylib"
-            "novelai_image_ffi_napi.win32-x64-msvc.node"
-            "novelai_image_ffi_napi.linux-x64-gnu.node"
-            "novelai_image_ffi_napi.linux-arm64-gnu.node"
-            "novelai_image_ffi_napi.darwin-arm64.node"
-            "novelai_image_ffi_napi.darwin-x64.node"
-          )
-          for platform in win_amd64 macosx_11_0_arm64 macosx_11_0_x86_64 manylinux_2_28_x86_64; do
-            assets+=("novelai_image_sdk-$version-py3-none-$platform.whl")
-          done
-          for asset in "${assets[@]}"
-          do
-            url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/${asset}"
-            # Bounded: a stalled response must not hold the last job open until
-            # the runner timeout, after every registry has already published.
-            code="$(curl -sSL --connect-timeout 10 --max-time 60 \
-              -o /dev/null -w '%{http_code}' "$url")"
-            echo "$asset -> HTTP $code"
-            test "$code" = "200"
-          done
+          python3 scripts/check_release_ref.py "$VERSION"
+          python3 scripts/release_assets.py publish "$VERSION" artifacts

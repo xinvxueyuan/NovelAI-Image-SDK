@@ -21,20 +21,49 @@ use serde_json::{Map, Value};
 #[derive(Debug, Clone)]
 pub struct BlockingNovAiClient {
     client: NovelAiClient,
-    runtime: Arc<tokio::runtime::Runtime>,
+    runtime: Arc<BlockingRuntime>,
+}
+
+/// Own the reactor separately from cheaply cloned clients and live streams.
+#[derive(Debug)]
+struct BlockingRuntime(Option<tokio::runtime::Runtime>);
+
+impl BlockingRuntime {
+    fn block_on<F: std::future::Future>(&self, future: F) -> Result<F::Output, Error> {
+        if tokio::runtime::Handle::try_current().is_ok() {
+            return Err(Error::config(
+                "blocking API called from within an async runtime; use the async client",
+            ));
+        }
+        // The Option is only taken in Drop, once the last Arc is gone.
+        Ok(self.0.as_ref().expect("live runtime").block_on(future))
+    }
+}
+
+impl Drop for BlockingRuntime {
+    fn drop(&mut self) {
+        if tokio::runtime::Handle::try_current().is_ok()
+            && let Some(runtime) = self.0.take()
+        {
+            // A foreign host can release the last client/stream on an async
+            // thread. Tokio forbids blocking shutdown there.
+            runtime.shutdown_background();
+        }
+        // Outside Tokio, retain the usual orderly, blocking shutdown.
+    }
 }
 
 impl BlockingNovAiClient {
     /// Build a client and its runtime.
     pub fn new(config: ClientConfig) -> Result<Self, Error> {
+        let client = NovelAiClient::new(config)?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|e| Error::config(format!("failed to start Tokio runtime: {e}")))?;
-        let client = NovelAiClient::new(config)?;
         Ok(Self {
             client,
-            runtime: Arc::new(runtime),
+            runtime: Arc::new(BlockingRuntime(Some(runtime))),
         })
     }
 
@@ -43,21 +72,9 @@ impl BlockingNovAiClient {
         &self.client
     }
 
-    fn block_on<F>(&self, future: F) -> Result<F::Output, Error>
-    where
-        F: std::future::Future,
-    {
-        if tokio::runtime::Handle::try_current().is_ok() {
-            return Err(Error::config(
-                "blocking API called from within an async runtime; use the async client",
-            ));
-        }
-        Ok(self.runtime.block_on(future))
-    }
-
     /// Generate images.
     pub fn generate(&self, request: &GenerationRequest) -> Result<Vec<NovelAIImage>, Error> {
-        self.block_on(self.client.generate(request))?
+        self.runtime.block_on(self.client.generate(request))?
     }
 
     /// Collect every streaming event (buffered streaming for C++ and simple Go
@@ -67,8 +84,8 @@ impl BlockingNovAiClient {
         request: &GenerationRequest,
         max_events: Option<u32>,
     ) -> Result<Vec<GenerationEvent>, Error> {
-        let stream = self.block_on(self.client.stream_generation(request))??;
-        self.block_on(drain_events(stream, max_events))?
+        self.runtime
+            .block_on(collect_events(&self.client, request, max_events))?
     }
 
     /// Pull-based streaming handle; `next()` drives one event at a time.
@@ -76,7 +93,9 @@ impl BlockingNovAiClient {
         &self,
         request: &GenerationRequest,
     ) -> Result<BlockingEventStream, Error> {
-        let stream = self.block_on(self.client.stream_generation(request))??;
+        let stream = self
+            .runtime
+            .block_on(self.client.stream_generation(request))??;
         Ok(BlockingEventStream {
             stream,
             runtime: Arc::clone(&self.runtime),
@@ -90,7 +109,7 @@ impl BlockingNovAiClient {
         information_extracted: f64,
         model: Model,
     ) -> Result<String, Error> {
-        self.block_on(
+        self.runtime.block_on(
             self.client
                 .encode_vibe(reference, information_extracted, model),
         )?
@@ -106,10 +125,14 @@ impl BlockingNovAiClient {
         emotion: Option<Emotion>,
         emotion_level: EmotionLevel,
     ) -> Result<NovelAIImage, Error> {
-        self.block_on(
-            self.client
-                .director(tool, image, prompt, defry, emotion, emotion_level),
-        )?
+        self.runtime.block_on(self.client.director(
+            tool,
+            image,
+            prompt,
+            defry,
+            emotion,
+            emotion_level,
+        ))?
     }
 
     /// Upscale an image.
@@ -119,12 +142,13 @@ impl BlockingNovAiClient {
         factor: u32,
         model: Option<Model>,
     ) -> Result<NovelAIImage, Error> {
-        self.block_on(self.client.upscale(image, factor, model))?
+        self.runtime
+            .block_on(self.client.upscale(image, factor, model))?
     }
 
     /// Annotate an image.
     pub fn annotate(&self, image: &[u8], model: ControlNetModel) -> Result<NovelAIImage, Error> {
-        self.block_on(self.client.annotate(image, model))?
+        self.runtime.block_on(self.client.annotate(image, model))?
     }
 
     /// Suggest tags.
@@ -134,22 +158,23 @@ impl BlockingNovAiClient {
         model: Model,
         language: &str,
     ) -> Result<Vec<Map<String, Value>>, Error> {
-        self.block_on(self.client.suggest_tags(prompt, model, language))?
+        self.runtime
+            .block_on(self.client.suggest_tags(prompt, model, language))?
     }
 
     /// The subscription record.
     pub fn get_subscription(&self) -> Result<Map<String, Value>, Error> {
-        self.block_on(self.client.get_subscription())?
+        self.runtime.block_on(self.client.get_subscription())?
     }
 
     /// The user-data record.
     pub fn get_user_data(&self) -> Result<Map<String, Value>, Error> {
-        self.block_on(self.client.get_user_data())?
+        self.runtime.block_on(self.client.get_user_data())?
     }
 
     /// The bearer token (logging in if needed).
     pub fn access_token(&self) -> Result<String, Error> {
-        self.block_on(self.client.access_token())?
+        self.runtime.block_on(self.client.access_token())?
     }
 
     /// The per-request timeout used for unary calls.
@@ -158,33 +183,43 @@ impl BlockingNovAiClient {
     }
 }
 
-/// Collect at most `max_events` events from a stream.
-async fn drain_events(
-    mut stream: crate::client::GenerationStream,
+async fn collect_events(
+    client: &NovelAiClient,
+    request: &GenerationRequest,
     max_events: Option<u32>,
 ) -> Result<Vec<GenerationEvent>, Error> {
-    let mut events = Vec::new();
-    while let Some(event) = futures_util::StreamExt::next(&mut stream).await {
-        events.push(event?);
-        if max_events.is_some_and(|max| events.len() >= max as usize) {
-            break;
-        }
+    if max_events == Some(0) {
+        return Ok(Vec::new());
     }
-    Ok(events)
+    drain_events(client.stream_generation(request).await?, max_events).await
+}
+
+/// Collect at most `max_events` events from a stream.
+async fn drain_events(
+    stream: crate::client::GenerationStream,
+    max_events: Option<u32>,
+) -> Result<Vec<GenerationEvent>, Error> {
+    use futures_util::{StreamExt, TryStreamExt};
+    stream
+        .take(max_events.map_or(usize::MAX, |max| max as usize))
+        .try_collect()
+        .await
 }
 
 /// A pull-based stream that blocks for one event at a time.
 pub struct BlockingEventStream {
     stream: GenerationStream,
-    runtime: Arc<tokio::runtime::Runtime>,
+    runtime: Arc<BlockingRuntime>,
 }
 
 impl BlockingEventStream {
     /// The next event, or `None` at end of stream.
     #[allow(clippy::should_implement_trait)] // pull-based, not an Iterator
     pub fn next(&mut self) -> Result<Option<GenerationEvent>, Error> {
-        let runtime = Arc::clone(&self.runtime);
-        match runtime.block_on(futures_util::StreamExt::next(&mut self.stream)) {
+        match self
+            .runtime
+            .block_on(futures_util::StreamExt::next(&mut self.stream))?
+        {
             None => Ok(None),
             Some(event) => event.map(Some),
         }
@@ -205,5 +240,29 @@ mod tests {
             let err = client.get_user_data().unwrap_err();
             assert!(err.to_string().contains("within an async runtime"));
         });
+    }
+    #[test]
+    fn stream_next_rejects_nested_runtime_before_polling_and_last_drop_is_safe() {
+        let host = tokio::runtime::Runtime::new().unwrap();
+        let client = BlockingNovAiClient::new(ClientConfig::new(Credentials::token("t"))).unwrap();
+        let mut stream = BlockingEventStream {
+            stream: Box::pin(futures_util::stream::poll_fn(|_| panic!("must not poll"))),
+            runtime: Arc::clone(&client.runtime),
+        };
+        host.block_on(async move {
+            let error = stream.next().unwrap_err();
+            assert!(matches!(error, Error::Config { .. }));
+            drop(client);
+            drop(stream);
+        });
+    }
+
+    #[test]
+    fn zero_limit_does_not_poll() {
+        let stream: GenerationStream =
+            Box::pin(futures_util::stream::poll_fn(|_| panic!("must not poll")));
+        let host = tokio::runtime::Runtime::new().unwrap();
+        let events = host.block_on(drain_events(stream, Some(0))).unwrap();
+        assert_eq!(events, Vec::new());
     }
 }

@@ -6,8 +6,8 @@
 setuptools-rust names the artifact after the crate's `lib.name` and installs it
 as a top-level `*.pyd`, which that loader never looks at. It also replaces
 `cmdclass["build_ext"]`, so the fix cannot be a `build_ext` subclass. Instead
-this file hooks `build_py`, which runs after `build_ext`, and moves the
-artifact into the package directory.
+the install step places it beside the generated module just before the wheel
+is staged. Later build steps cannot reintroduce a stray extension at the root.
 """
 
 from __future__ import annotations
@@ -17,13 +17,14 @@ import sys
 from pathlib import Path
 
 from setuptools import setup
-from setuptools_rust import RustExtension
+from setuptools.command.install_lib import install_lib
 
 # setuptools imports this file without necessarily putting `bindings/python` on
 # `sys.path`, so make the sibling helper importable before using it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from platform_tag import macos_arch_tag
+from wheel_native import place_library
 
 try:
     from wheel.bdist_wheel import bdist_wheel
@@ -34,9 +35,6 @@ ROOT = Path(__file__).parent
 PACKAGE = ROOT / "novelai_image_sdk"
 GENERATED = ROOT / "generated"
 
-LIB_STEM = "novelai_image_sdk_ffi"
-LIB_SUFFIX = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
-
 
 def copy_generated_module() -> None:
     """Copy the UniFFI-generated module into the package."""
@@ -46,44 +44,26 @@ def copy_generated_module() -> None:
             return
         raise SystemExit(
             "novelai_image_sdk_ffi.py is missing. Run\n"
-            "  cargo xtask bindings --language python\n"
+            "  cargo run -p xtask -- bindings --language python --release\n"
             "before building the wheel."
         )
     shutil.copyfile(source, PACKAGE / source.name)
 
 
-def place_library(build_lib: Path, announce=None, required: bool = True) -> None:
-    """Move the compiled cdylib next to the generated module."""
-    announce = announce or (lambda message: None)
-    destination = build_lib / "novelai_image_sdk"
-    destination.mkdir(parents=True, exist_ok=True)
-    target = destination / f"{LIB_STEM}{LIB_SUFFIX}"
-
-    moved = False
-    for candidate in build_lib.glob(f"{LIB_STEM}.*"):
-        if candidate.is_file():
-            shutil.copyfile(candidate, target)
-            candidate.unlink()
-            announce(f"placed {target}")
-            moved = True
-
-    # `build_ext` runs more than once per wheel (once from `run`, once from
-    # `bdist_wheel`'s internal `build`), so an earlier pass may already have
-    # moved the artifact. Only complain when nothing was ever placed.
-    if not moved and not target.exists() and required:
-        raise SystemExit(
-            f"the compiled {LIB_STEM} library was not found in {build_lib}; "
-            "the wheel would be unusable"
-        )
+class InstallNativeLibrary(install_lib):
+    def install(self):
+        # install_lib.run() invokes build() immediately before install().
+        # bdist_wheel may reinitialize build_ext; doing this earlier can leave
+        # a second .pyd/.so at the root, invalidating our ABI-neutral wheel.
+        place_library(Path(self.build_dir), self.announce)
+        return super().install()
 
 
 class CompileWheel(bdist_wheel):
-    r"""Place the cdylib inside the package once build_ext has run.
+    """Configure a platform-specific wheel for the native library.
 
-    Also declares the wheel platform-independent: the extension is a plain
-    cdylib loaded through ctypes, not a CPython extension module, so one wheel
-    per OS/arch works for every Python 3 version. That is what lets
-    `auditwheel`/`delocate`/`delvewheel` retag it (see the release workflow).
+    The cdylib is loaded through ctypes, not as a CPython extension. The
+    release retagging step records this as py3-none before platform checks.
     """
 
     def finalize_options(self) -> None:
@@ -98,41 +78,13 @@ class CompileWheel(bdist_wheel):
         # cdylib is only compiled for the runner's own architecture, so a
         # `universal2` tag would hand an arm64-only binary to an x86_64 Mac and
         # crash on import. Pin the tag to the architecture actually built.
-        if not self.plat_name:
-            self.plat_name = macos_arch_tag() or self.get_platform()
-
-    def run(self) -> None:
-        self.run_command("build_ext")
-        self.run_command("build_py")
-        place_library(Path(self.get_finalized_command("build").build_lib), self.announce)
-        super().run()
-
-    def run_command(self, command: str) -> None:
-        """Place the cdylib again after any build that rewrites it.
-
-        `bdist_wheel.run()` calls `build`, which re-runs `build_ext` and drops
-        `novelai_image_sdk_ffi.<abi>.so` / `.pyd` at the wheel root again. That
-        stray file is a CPython-ABI artifact (the wheel advertises `py3-none`)
-        and it shadows the generated `novelai_image_sdk_ffi` module, so remove
-        it before `install` copies the tree into the wheel.
-        """
-        super().run_command(command)
-        if command in {"build", "build_ext"}:
-            build_lib = Path(self.get_finalized_command("build").build_lib)
-            place_library(build_lib, self.announce, required=False)
-
+        if not self.plat_name_supplied and (tag := macos_arch_tag()):
+            self.plat_name = tag
+            self.plat_name_supplied = True
 
 copy_generated_module()
 
 setup(
-    rust_extensions=[
-        RustExtension(
-            f"novelai_image_sdk.{LIB_STEM}",
-            path="../../crates/novelai-image-ffi-uniffi/Cargo.toml",
-            binding=None,
-            debug=False,
-        )
-    ],
-    cmdclass={"bdist_wheel": CompileWheel},
+    cmdclass={"bdist_wheel": CompileWheel, "install_lib": InstallNativeLibrary},
     zip_safe=False,
 )

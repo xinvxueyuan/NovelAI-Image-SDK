@@ -1,0 +1,5 @@
+{
+  "name": "NovelAI Image SDK v0.3.2",
+  "body": "Reliability and packaging fixes for the Rust SDK and its language bindings.\n\n### Fixed\n\n- Restore async UniFFI calls and retain structured service error details. Regenerate and ship bindings with the matching native library.\n- Redact credentials in supported diagnostic representations, enforce request and response limits, and prevent estimate-only or zero-event calls from starting image generation.\n- Respect client model defaults, report conservative V5 pricing when credit is unknown, and reuse encoded Vibe references safely.\n- Make native handle cleanup and output file creation safe, repair Go library discovery and Python wheel loading, and deploy the Windows C++ runtime next to the application.\n- Verify the exact release source and immutable asset checksums before publishing. Expand installed-package, local HTTP, and release regression coverage.\n\n## Compatibility\n\nUse UniFFI bindings generated from the same build as the native library. V3 and Furry requests with Vibe references are rejected locally. npm packages follow the repository's staged release process.\n",
+  "prerelease": false
+}

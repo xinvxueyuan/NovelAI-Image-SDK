@@ -2,7 +2,7 @@
 //!
 //! Port of `novelai_image_mcp.nai.response`.
 
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 
 use serde::Deserialize;
 
@@ -82,23 +82,8 @@ pub fn check_status(status: u16, content: &[u8]) -> Result<(), Error> {
     })
 }
 
-/// Parse every file in a ZIP response, skipping directory entries.
-pub fn parse_zip_images(content: &[u8]) -> Result<Vec<NovelAIImage>, Error> {
-    let invalid = || Error::response("NovelAI returned an invalid ZIP response");
-    let mut archive = zip::ZipArchive::new(Cursor::new(content)).map_err(|_| invalid())?;
-    let mut images = Vec::with_capacity(archive.len());
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index).map_err(|_| invalid())?;
-        let filename = entry.name().map_err(|_| invalid())?.into_owned();
-        if filename.ends_with('/') {
-            continue;
-        }
-        let mut data = Vec::with_capacity(entry.size() as usize);
-        entry.read_to_end(&mut data).map_err(|_| invalid())?;
-        images.push(NovelAIImage { filename, data });
-    }
-    Ok(images)
-}
+mod archive;
+pub use archive::parse_zip_images;
 
 /// True when the body is a ZIP archive (`PK` signature).
 pub fn is_zip(content: &[u8]) -> bool {

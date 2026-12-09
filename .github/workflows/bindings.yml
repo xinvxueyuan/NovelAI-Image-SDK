@@ -152,3 +152,4 @@ jobs:
           console.log('napi smoke OK');
           EOF
           (cd bindings/node/smoke && node index.js)
+          node bindings/node/test-native.cjs bindings/node/smoke/bindings.node

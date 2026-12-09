@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 NovelAI Image SDK contributors
+# SPDX-License-Identifier: CC0-1.0
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/NovelAIRuntime.cmake")
+set_and_check(_nai_lib "@PACKAGE_CMAKE_INSTALL_LIBDIR@/@native_lib_name@")
+set(_nai_dll "")
+if(NOT "@native_dll_name@" STREQUAL "")
+    set_and_check(_nai_dll "@PACKAGE_CMAKE_INSTALL_BINDIR@/@native_dll_name@")
+endif()
+novelai_import_native("${_nai_lib}" "${_nai_dll}")
+unset(_nai_lib)
+unset(_nai_dll)
+include("${CMAKE_CURRENT_LIST_DIR}/novelai_image_sdkTargets.cmake")

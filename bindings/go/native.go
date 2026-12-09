@@ -32,8 +32,7 @@ type buffer struct {
 }
 
 var (
-	loadOnce sync.Once
-	loadErr  error
+	libraryLoader retryableLoader
 
 	fnCall       func(client unsafe.Pointer, method *byte, payload *byte, out *buffer) int32
 	fnNew        func(payload *byte, outError *buffer) unsafe.Pointer
@@ -41,26 +40,78 @@ var (
 	fnFreeBuffer func(value *buffer)
 )
 
+// retryableLoader publishes the result of one attempt to concurrent callers.
+// Only a successful load is permanent; e.g. a temporary download failure can
+// be retried without restarting the process.
+type retryableLoader struct {
+	mu      sync.Mutex
+	loaded  bool
+	attempt *loadAttempt
+}
+
+type loadAttempt struct {
+	done chan struct{}
+	err  error
+}
+
+func (l *retryableLoader) run(load func() error) error {
+	l.mu.Lock()
+	if l.loaded {
+		l.mu.Unlock()
+		return nil
+	}
+	if attempt := l.attempt; attempt != nil {
+		l.mu.Unlock()
+		<-attempt.done
+		return attempt.err
+	}
+	attempt := &loadAttempt{done: make(chan struct{})}
+	l.attempt = attempt
+	l.mu.Unlock()
+
+	err := load()
+	l.mu.Lock()
+	attempt.err = err
+	l.loaded = err == nil
+	l.attempt = nil
+	close(attempt.done)
+	l.mu.Unlock()
+	return err
+}
+
 // Load opens the native library. It is called automatically by the first API
 // call; call it explicitly to surface a load error early.
 func Load() error {
-	loadOnce.Do(func() {
-		path, err := ensureLibrary()
-		if err != nil {
-			loadErr = err
-			return
+	return libraryLoader.run(loadLibrary)
+}
+
+func loadLibrary() (err error) {
+	path, err := ensureLibrary()
+	if err != nil {
+		return err
+	}
+	handle, err := openLibrary(path)
+	if err != nil {
+		return fmt.Errorf("novelai: opening %s: %w", path, err)
+	}
+	// purego reports missing exports as a panic. Do not publish a partial
+	// registration, or pin a failed library and prevent correcting the path.
+	defer func() {
+		if failure := recover(); failure != nil {
+			closeLibrary(handle)
+			err = fmt.Errorf("novelai: binding %s: %v", path, failure)
 		}
-		handle, err := openLibrary(path)
-		if err != nil {
-			loadErr = fmt.Errorf("novelai: opening %s: %w", path, err)
-			return
-		}
-		purego.RegisterLibFunc(&fnCall, handle, "nai_call")
-		purego.RegisterLibFunc(&fnNew, handle, "nai_client_new")
-		purego.RegisterLibFunc(&fnFreeClient, handle, "nai_client_free")
-		purego.RegisterLibFunc(&fnFreeBuffer, handle, "nai_buffer_free")
-	})
-	return loadErr
+	}()
+	var call func(unsafe.Pointer, *byte, *byte, *buffer) int32
+	var newClient func(*byte, *buffer) unsafe.Pointer
+	var freeClient func(unsafe.Pointer)
+	var freeBuffer func(*buffer)
+	purego.RegisterLibFunc(&call, handle, "nai_call")
+	purego.RegisterLibFunc(&newClient, handle, "nai_client_new")
+	purego.RegisterLibFunc(&freeClient, handle, "nai_client_free")
+	purego.RegisterLibFunc(&freeBuffer, handle, "nai_buffer_free")
+	fnCall, fnNew, fnFreeClient, fnFreeBuffer = call, newClient, freeClient, freeBuffer
+	return nil
 }
 
 // LibraryPath reports the native library Load would use, resolving (and
@@ -159,25 +210,31 @@ func checksums() (map[string]string, error) {
 }
 
 func platform() (tag, name string, err error) {
-	arch := runtime.GOARCH
-	switch runtime.GOOS {
+	return platformFor(runtime.GOOS, runtime.GOARCH)
+}
+
+func platformFor(goos, goarch string) (tag, name string, err error) {
+	var arch string
+	switch goarch {
+	case "amd64":
+		arch = "x64"
+	case "arm64":
+		arch = "arm64"
+	default:
+		return "", "", fmt.Errorf("novelai: unsupported platform %s/%s", goos, goarch)
+	}
+	switch goos {
 	case "windows":
-		if arch != "amd64" {
+		if arch != "x64" {
 			return "", "", fmt.Errorf("novelai: no Windows build for %s", arch)
 		}
 		return "win-x64", "novelai_image_sdk_c.dll", nil
 	case "linux":
-		if arch != "amd64" && arch != "arm64" {
-			return "", "", fmt.Errorf("novelai: no Linux build for %s", arch)
-		}
 		return "linux-" + arch, "libnovelai_image_sdk_c.so", nil
 	case "darwin":
-		if arch != "amd64" && arch != "arm64" {
-			return "", "", fmt.Errorf("novelai: no macOS build for %s", arch)
-		}
 		return "mac-" + arch, "libnovelai_image_sdk_c.dylib", nil
 	default:
-		return "", "", fmt.Errorf("novelai: unsupported platform %s/%s", runtime.GOOS, arch)
+		return "", "", fmt.Errorf("novelai: unsupported platform %s/%s", goos, goarch)
 	}
 }
 

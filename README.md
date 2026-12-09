@@ -119,8 +119,11 @@ and the C++ tarball carry the libraries directly.
 
 ## Data & privacy
 
-Credentials are never logged. `Credentials`' `Debug`/`Display` print only the
-credential *kind*. Generated images are returned as bytes; the SDK writes files
+The SDK does not log credentials. Formatting Rust `Credentials`, Python
+`str(credentials)` / `repr(credentials)`, or Kotlin `credentials.toString()`
+does not reveal the token, username, or password. Do not log serialized
+credentials, their fields, or other language bindings' credential records.
+Generated images are returned as bytes; the SDK writes files
 only if you call `output::save_image`.
 
 ## License

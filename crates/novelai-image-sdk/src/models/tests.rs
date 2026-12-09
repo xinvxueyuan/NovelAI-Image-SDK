@@ -131,3 +131,19 @@ fn max_samples_bands() {
         assert_eq!(req.max_samples(), expected, "{w}x{h}");
     }
 }
+
+#[test]
+fn v5_estimate_requires_known_available_credit() {
+    for model in [Model::V5, Model::V5_INPAINT] {
+        let req = GenerationRequest::new("test").model(model).build().unwrap();
+        assert_eq!(req.estimate_anlas_cost(true), 20);
+        assert_eq!(req.estimate_anlas_cost_with_quota(true, true), 0);
+        assert_eq!(req.estimate_anlas_cost_with_quota(false, true), 20);
+        let req = GenerationRequest::new("test")
+            .model(model)
+            .n_samples(2)
+            .build()
+            .unwrap();
+        assert_eq!(req.estimate_anlas_cost_with_quota(true, true), 20);
+    }
+}

@@ -1,7 +1,7 @@
 [project]
 name = "novelai-image-sdk"
 # Kept in step with Cargo.toml by `cargo xtask sync-versions`.
-version = "0.3.1"
+version = "0.3.2"
 description = "NovelAI image-generation SDK with Chrome-fingerprinted transport"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -32,12 +32,11 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 # The generated UniFFI module and the cdylib land side by side in this package.
 packages = ["novelai_image_sdk"]
+# Only wheel_native may place native code; never copy stale source-tree DLLs.
+include-package-data = false
 
 [tool.setuptools.package-dir]
 novelai_image_sdk = "novelai_image_sdk"
-
-[tool.setuptools.package-data]
-novelai_image_sdk = ["*.so", "*.dylib", "*.dll"]
 
 [tool.setuptools-rust]
 

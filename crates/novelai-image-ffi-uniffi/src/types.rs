@@ -10,7 +10,8 @@ use serde::Serialize;
 use super::SdkError;
 
 /// An access token or a username/password pair.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Clone, uniffi::Record)]
+#[uniffi::export(Debug, Display)]
 pub struct Credentials {
     /// A pre-issued NovelAI access token.
     pub token: Option<String>,
@@ -18,6 +19,23 @@ pub struct Credentials {
     pub username: Option<String>,
     /// The account password (used to derive the login key; never stored).
     pub password: Option<String>,
+}
+
+impl std::fmt::Display for Credentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never format field contents, even for a partially filled record.
+        f.write_str(if self.token.is_some() {
+            "Credentials::Token"
+        } else {
+            "Credentials::Password"
+        })
+    }
+}
+
+impl std::fmt::Debug for Credentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
 }
 
 impl Credentials {
@@ -30,6 +48,8 @@ impl Credentials {
             _ => {
                 return Err(SdkError::Validation {
                     reason: "provide a token or a complete username/password pair".into(),
+                    code: None,
+                    explanation: None,
                 });
             }
         };
@@ -245,15 +265,22 @@ pub struct GenerationRequest {
 }
 
 impl GenerationRequest {
-    pub(super) fn to_core(&self) -> Result<novelai_image_sdk::models::GenerationRequest, SdkError> {
+    pub(super) fn to_core(
+        &self,
+        client: &novelai_image_sdk::client::NovelAiClient,
+    ) -> Result<novelai_image_sdk::models::GenerationRequest, SdkError> {
         let json = serde_json::to_vec(self).map_err(|error| SdkError::Validation {
             reason: format!("request is not serializable: {error}"),
+            code: None,
+            explanation: None,
         })?;
         let spec: GenerationRequestSpec =
             serde_json::from_slice(&json).map_err(|error| SdkError::Validation {
                 reason: format!("request shape mismatch: {error}"),
+                code: None,
+                explanation: None,
             })?;
-        spec.into_request().map_err(SdkError::from)
+        client.resolve_request(spec).map_err(SdkError::from)
     }
 }
 

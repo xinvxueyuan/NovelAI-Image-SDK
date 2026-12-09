@@ -96,17 +96,15 @@ pub unsafe extern "C" fn nai_client_new(
     }));
     match outcome {
         Ok(Ok(client)) => {
-            unsafe { write_buffer(error, NaiBuffer::empty()) };
+            unsafe { write_buffer(error, Vec::new) };
             Box::into_raw(Box::new(NaiClient { client }))
         }
         Ok(Err(failure)) => {
-            let envelope = json::error_envelope(&failure);
-            unsafe { write_buffer(error, NaiBuffer::from_vec(envelope)) };
+            unsafe { write_buffer(error, || json::error_envelope(&failure)) };
             std::ptr::null_mut()
         }
         Err(_) => {
-            let envelope = json::panic_envelope();
-            unsafe { write_buffer(error, NaiBuffer::from_vec(envelope)) };
+            unsafe { write_buffer(error, json::panic_envelope) };
             std::ptr::null_mut()
         }
     }
@@ -172,7 +170,7 @@ pub unsafe extern "C" fn nai_call(
         }
     }))
     .unwrap_or_else(|_| json::panic_envelope());
-    unsafe { write_buffer(out, NaiBuffer::from_vec(bytes)) };
+    unsafe { write_buffer(out, || bytes) };
     0
 }
 
@@ -209,8 +207,9 @@ unsafe fn read_string<'a>(ptr: *const c_char) -> Result<Option<&'a str>, json::F
 /// # Safety
 ///
 /// `ptr` must be NULL or writable `NaiBuffer` storage.
-unsafe fn write_buffer(ptr: *mut NaiBuffer, buffer: NaiBuffer) {
+unsafe fn write_buffer(ptr: *mut NaiBuffer, bytes: impl FnOnce() -> Vec<u8>) {
     if !ptr.is_null() {
-        unsafe { ptr.write(buffer) };
+        // Transfer ownership only if the caller can return it via nai_buffer_free.
+        unsafe { ptr.write(NaiBuffer::from_vec(bytes())) };
     }
 }

@@ -179,6 +179,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "async-compat"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c97d7ff3c25d6c10d64170c12acaf5d4245e76dece3779c1d92b153a64f11df"
+dependencies = [
+ "futures-core",
+ "futures-io",
+ "once_cell",
+ "pin-project-lite",
+ "tokio",
+]
+
+[[package]]
 name = "async-compression"
 version = "0.4.53"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1424,7 +1437,7 @@ dependencies = [
 
 [[package]]
 name = "novelai-image-ffi-c"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "base64 0.23.1",
  "novelai-image-sdk",
@@ -1434,7 +1447,7 @@ dependencies = [
 
 [[package]]
 name = "novelai-image-ffi-napi"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "futures-util",
  "napi",
@@ -1447,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "novelai-image-ffi-uniffi"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "futures-util",
  "novelai-image-sdk",
@@ -1459,7 +1472,7 @@ dependencies = [
 
 [[package]]
 name = "novelai-image-sdk"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "argon2",
  "async-stream",
@@ -2323,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "uniffi-bindgen"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "uniffi",
 ]
@@ -2362,6 +2375,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dcc9bbafb4b538edcfd917ad8d3cc3ad2475fe05d6da7992df17558421d9a9a3"
 dependencies = [
  "anyhow",
+ "async-compat",
  "async-trait",
  "bytes",
  "once_cell",
@@ -2729,7 +2743,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "clap",

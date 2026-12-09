@@ -3,18 +3,19 @@ package novelai
 import (
 	"os"
 	"strings"
+	"sync"
 	"testing"
 )
 
-func TestMain(m *testing.M) {
+func requireNative(t *testing.T) {
+	t.Helper()
 	if os.Getenv("NOVELAI_SDK_LIBRARY") == "" {
-		// Tests need a built library; CI sets this to the artifact it built.
-		os.Exit(0)
+		t.Skip("set NOVELAI_SDK_LIBRARY to a built library")
 	}
-	os.Exit(m.Run())
 }
 
 func TestStatelessCalls(t *testing.T) {
+	requireNative(t)
 	version, err := Version()
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +61,7 @@ func TestStatelessCalls(t *testing.T) {
 }
 
 func TestClientValidatesRequests(t *testing.T) {
+	requireNative(t)
 	token := strings.Repeat("a", 64)
 	client, err := NewClient(Credentials{Token: &token}, nil)
 	if err != nil {
@@ -100,8 +102,40 @@ func TestClientValidatesRequests(t *testing.T) {
 }
 
 func TestBadCredentialsAreReported(t *testing.T) {
+	requireNative(t)
 	empty := ""
 	if _, err := NewClient(Credentials{Token: &empty}, nil); err == nil {
 		t.Fatal("expected an empty token to be rejected")
+	}
+}
+
+func TestClientCloseLifecycle(t *testing.T) {
+	requireNative(t)
+	token := strings.Repeat("a", 64)
+	client, err := NewClient(Credentials{Token: &token}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	also := *client
+	req := GenerationRequest{Prompt: "test"}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := also.ResolveRequest(req)
+			if err != nil && err.Error() != "novelai: client is closed" {
+				t.Error(err)
+			}
+		}()
+	}
+	close(start)
+	client.Close()
+	wg.Wait()
+	also.Close()
+	if _, err := also.ResolveRequest(req); err == nil {
+		t.Fatal("closed client accepted a call")
 	}
 }
