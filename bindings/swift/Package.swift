@@ -37,7 +37,7 @@ let package = Package(
         .binaryTarget(
             name: "NovelAIImageSDKRust",
             url: "https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/download/v0.3.2/NovelAIImageSDK.xcframework.zip",
-            checksum: "e9b74d7051f2b4c2c7e3a695a83a3b99fe03dc89258099bd5969d8c6f2dc3ad0"
+            checksum: "4d4d86d22c949e0cddd35cf8630dbc5f1e73dd9e7cd3efd3b14cf7299efdcd5a"
         ),
     ]
 )
