@@ -1,103 +1,57 @@
-# NovelAI Image SDK
+<h1 align="center">NovelAI Image SDK</h1>
 
-> [!NOTE]
-> 0.2.0 のパッケージには不具合がありました（API クラスのない Kotlin JAR、型定義の
-> ない npm パッケージ、アーキテクチャタグが誤った macOS wheel、ネイティブライブラリを
-> 解決できない Swift パッケージ）。0.2.1 ですべてのパッケージを再構築し、0.2.2 で
-> 残っていた 2 つの wheel の不具合を修正しました。どちらも各レジストリで公開済み
-> です。バインディングは `0.2.2` 以降に固定してください。
+<p align="center">
+  <img src="../../docs/assets/readme-hero.jpg" alt="NovelAI Image SDK：光るレンズに映る三つの風景" width="960" />
+</p>
 
-NovelAI 画像生成 API の Rust SDK です。Python、TypeScript（Node.js）、Kotlin、
-Swift 向けのバインディングを生成します。
+<p align="center">
+  <a href="https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/latest"><img src="https://img.shields.io/github/v/release/xinvxueyuan/NovelAI-Image-SDK?label=release&amp;color=6157e8" alt="GitHub の最新リリース" /></a>
+  <a href="https://crates.io/crates/novelai-image-sdk"><img src="https://img.shields.io/crates/v/novelai-image-sdk?label=Rust&amp;color=be5a3c" alt="Rust クレートのバージョン" /></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-16826e" alt="MIT ライセンス" /></a>
+</p>
 
-本リポジトリは
-[NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP)
-から抽出した**ドメインコア**で、任意の言語から画像生成、Director ツール、
-vibe 転送、アノテーション、アカウント情報の取得を、ワイヤプロトコルを
-再実装せずに行えます。
+<p align="center">NovelAI の画像生成向けの非公式 Rust SDK です。7 つの言語エコシステム向けにバインディングを提供します。</p>
 
-[English README](../../README.md) に戻る。
+<p align="center">
+  <a href="README-zh.md">简体中文</a> ·
+  <a href="README-ja.md">日本語</a> ·
+  <a href="../../README.md">English</a>
+</p>
 
-## Rust コアを選ぶ理由
+## 開発の経緯
 
-- **ひとつの実装、7 言語。** ワイヤプロトコル（リクエスト形状、検証ルール、
-  Anlas 計算式、エラー分類）は一箇所だけ。バインディングは生成され、手で
-  書き直されることはありません。
-- **Cloudflare を通過できるトランスポート。** `image.novelai.net` はブラウザ
-  らしくない TLS フィンガープリントの接続をリセットします。SDK は
-  [`wreq`](https://github.com/0x676e67/wreq) で Chrome の BoringSSL
-  ClientHello・HTTP/2 設定・ヘッダーブロックを再現します。実測結果は
-  [`docs/cloudflare-spike.md`](../../docs/cloudflare-spike.md) を参照。
-- **バイト単位の一致。** 参照実装（Python）から生成したゴールデンフィクスチャで、
-  リクエストボディとエラーメッセージが完全一致することを検証します。
+この SDK は、[NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP) の画像生成バックエンドとして始まりました。Rust コアを切り出したことで、各言語のバインディングがリクエストの検証、Anlas の見積もり、エラーの変換を共通化できました。0.3 系では、共通の C ABI を使って Go、.NET、C++ に対応しました。リリース履歴は[変更履歴](../../CHANGELOG.md)をご覧ください。
 
-## クイックスタート（Rust）
+## クイックスタート
 
-```rust,no_run
-use novelai_image_sdk::auth::Credentials;
-use novelai_image_sdk::client::NovelAiClient;
-use novelai_image_sdk::config::ClientConfig;
-use novelai_image_sdk::models::GenerationRequest;
+Python の wheel をインストールし、ネイティブライブラリを読み込めることを確認します。この例は利用可能なモデルをローカルで一覧表示します。トークンは不要で、API リクエストも送信しません。
 
-# async fn run() -> Result<(), Box<dyn std::error::Error>> {
-let client = NovelAiClient::new(ClientConfig::new(Credentials::token("YOUR_TOKEN")))?;
-let request = GenerationRequest::new("1girl, smile").build()?;
-for image in client.generate(&request).await? {
-    std::fs::write(&image.filename, &image.data)?;
-}
-# Ok(())
-# }
+```sh
+python -m pip install novelai-image-sdk
+python -c "import novelai_image_sdk as sdk; print(sdk.version()); print(sdk.list_models())"
 ```
 
-## 機能
+ご自身のアカウントで画像を生成するには、[Python のサンプル](../../bindings/python/README.md)をご覧ください。Rust では `cargo add novelai-image-sdk` でインストールし、[Rust API ドキュメント](https://docs.rs/novelai-image-sdk)を参照してください。
 
-| 領域 | API |
-|---|---|
-| 生成 | `generate`（V3/Furry ZIP と V4+/V5 MessagePack を自動判別） |
-| ストリーミング | `stream_generation`（Rust `Stream`、バインディングはコールバック/バッファ） |
-| Director | `director`（`lineart`、`sketch`、`bg-removal`、`declutter`、`colorize`、`emotion`） |
-| 拡張 | `upscale`（V5 のみ、4 倍）、`annotate`（ControlNet、レガシーホスト） |
-| Vibe | `encode_vibe`（LRU キャッシュ付き） |
-| タグ | `suggest_tags` |
-| アカウント | `get_subscription`、`get_user_data` |
-| ローカル | `GenerationRequest::estimate_anlas_cost`、モデル能力表 |
+## 対応環境
 
-## ビルド要件
+| 言語 | 配布先 | 配布対象 |
+| --- | --- | --- |
+| Rust | [crates.io](https://crates.io/crates/novelai-image-sdk) | ソースからビルド。Rust 1.100 以降 |
+| Python | [PyPI](https://pypi.org/project/novelai-image-sdk/) | Linux x64 (glibc), macOS x64/ARM64, Windows x64 |
+| TypeScript / Node.js | [npm](https://www.npmjs.com/package/@xinvxueyuan/novelai-image-sdk) | Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
+| Kotlin / JVM | [Maven Central](https://central.sonatype.com/artifact/io.github.xinvxueyuan/novelai-image-sdk) | Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
+| Swift | [Swift パッケージ](../../bindings/swift/Package.swift) | macOS 12 以降（x64/ARM64）。iOS バイナリは未提供 |
+| Go | [Go モジュール](https://pkg.go.dev/github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go) | Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
+| C# / .NET | [NuGet](https://www.nuget.org/packages/NovelAiImageSdk) | .NET 8; Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
+| C / C++ | [GitHub Releases](https://github.com/xinvxueyuan/NovelAI-Image-SDK/releases/latest) | Linux x64/ARM64 (glibc), macOS x64/ARM64, Windows x64 |
 
-BoringSSL をソースからビルドするため、次が必要です:
+## 謝辞
 
-- `PATH` 上の `cmake` と `nasm`
-- `LIBCLANG_PATH`（PyPI の `libclang` wheel 約 20 MB で十分。610 MB の
-  LLVM 全体は不要）
-
-## バインディング
-
-| 言語 | フェーズ | パッケージ |
-|---|---|---|
-| Python | 公開済み | `novelai-image-sdk`（PyPI） |
-| TypeScript / Node.js | 公開済み | `@xinvxueyuan/novelai-image-sdk`（npm） |
-| Kotlin（JVM） | 公開済み | `io.github.xinvxueyuan:novelai-image-sdk`（Maven Central） |
-| Swift | 公開済み | `NovelAIImageSDK`（Swift Package / XCFramework） |
-| Go | 公開済み | `github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go`（Go モジュール） |
-| C# /.NET | 公開済み | `NovelAiImageSdk`（NuGet） |
-| C++ | 公開済み | `novelai-image-sdk-cpp-<version>.tar.gz`（ヘッダー + ライブラリ + CMake） |
-
-Python・Kotlin・Swift は [UniFFI](https://github.com/mozilla/uniffi-rs)、
-Node.js は [napi-rs](https://napi.rs) で生成しています。Go・.NET・C++ は
-`crates/novelai-image-ffi-c` の JSON-over-C-ABI を共有します。UniFFI の
-3 つのジェネレーターは契約バージョンが異なるため、この 3 言語は小さく安定した
-境界を使います。Go パッケージは cgo 不要で、初回利用時に対応するネイティブ
-ライブラリをリリースからダウンロードします。NuGet パッケージと C++ アーカイブは
-ライブラリを同梱します。
-
-## データとプライバシー
-
-認証情報はログに出力されません。`Credentials` の `Debug`/`Display` は
-認証情報の**種類**のみを表示します。画像はバイト列として返され、
-`output::save_image` を呼ばない限りファイルに書き込まれません。
+参照実装を提供してくださった [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP) のコントリビューター、およびバインディングや通信を支える [UniFFI](https://github.com/mozilla/uniffi-rs)、[napi-rs](https://napi.rs/)、[wreq](https://github.com/0x676e67/wreq) の開発者に感謝します。
 
 ## ライセンス
 
-MIT。[`LICENSE`](../../LICENSE) と
-[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)（UniFFI ランタイムは
-MPL-2.0、BoringSSL は Apache-2.0）を参照してください。
+[MIT](../../LICENSE) ライセンスです。上流プロジェクトの著作権表示と依存関係のライセンスは、[NOTICE](../../NOTICE) と[サードパーティに関する通知](../../THIRD_PARTY_NOTICES.md)をご覧ください。
+
+NovelAI にアクセスする際は、[NovelAI サービスの責任ある利用](../../USAGE.md)に記載されている要件を守ってください。
