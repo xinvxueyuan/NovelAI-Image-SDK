@@ -53,3 +53,5 @@ Thanks to the [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-M
 ## License
 
 [MIT](LICENSE). See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md) for upstream attribution and dependency licenses.
+
+See [Responsible Use of NovelAI Services](USAGE.md) for requirements when accessing NovelAI.
