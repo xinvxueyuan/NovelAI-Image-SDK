@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import subprocess
+import tarfile
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -57,9 +58,10 @@ def choose_run(args):
         output.write(f"tag={tag}\nversion={tag[1:]}\nsha={commit}\nrun-id={args.run_id}\n")
 
 
-def fetch(url, dest=None):
+def fetch(url, dest=None, delays=(5, 10, 20)):
+    delays = (*delays, None)
     request = Request(url, headers={"User-Agent": "NovelAI-Image-SDK GitHub Packages workflow"})
-    for attempt in range(4):
+    for delay in delays:
         try:
             with urlopen(request, timeout=90) as response:
                 if dest is None:
@@ -68,13 +70,13 @@ def fetch(url, dest=None):
                     shutil.copyfileobj(response, file)
                 return None
         except HTTPError as error:
-            if attempt == 3 or error.code not in {404, 429, 500, 502, 503, 504}:
+            if delay is None or error.code not in {404, 429, 500, 502, 503, 504}:
                 raise
         except (URLError, TimeoutError):
-            if attempt == 3:
+            if delay is None:
                 raise
         # Mirrors sometimes expose the published version a little later.
-        time.sleep(5 * (2 ** attempt))
+        time.sleep(delay)
 
 
 def verify_file(path, expected):
@@ -82,7 +84,7 @@ def verify_file(path, expected):
         raise ValueError(f"SHA-256 mismatch for {path.name}")
 
 
-def stage_crate(artifacts, version):
+def stage_crate(artifacts, version, revision):
     directory = artifacts / "rust-crate"
     directory.mkdir()
     output = directory / f"{ARTIFACT}-{version}.crate"
@@ -91,6 +93,20 @@ def stage_crate(artifacts, version):
         raise ValueError("expected a published, non-yanked crate version")
     fetch(f"{CRATES}/{version}/download", output)
     verify_file(output, metadata["checksum"])
+    verify_crate_revision(output, version, revision)
+
+
+def verify_crate_revision(archive, version, revision):
+    member_name = f"{ARTIFACT}-{version}/.cargo_vcs_info.json"
+    with tarfile.open(archive, "r:gz") as package:
+        members = [member for member in package if member.name == member_name]
+        if len(members) != 1 or not members[0].isfile() or members[0].size > 4096:
+            raise ValueError("crate is missing unique Cargo VCS metadata")
+        meta = json.load(package.extractfile(members[0]))
+    git = meta.get("git", {})
+    if (git.get("sha1") != revision or git.get("dirty", False) is not False
+            or meta.get("path_in_vcs") != "crates/novelai-image-sdk"):
+        raise ValueError("published crate was not packaged from the exact clean release revision")
 
 
 def stage_maven(artifacts, version):
@@ -103,8 +119,8 @@ def stage_maven(artifacts, version):
     for name in (jar, f"{ARTIFACT}-{version}.pom"):
         url = f"{MAVEN}/{version}/{name}"
         path = directory / name
-        fetch(url, path)
-        expect = fetch(url + ".sha256").decode("ascii").strip()
+        fetch(url, path, delays=(15, 30, 60, 60, 60, 60))
+        expect = fetch(url + ".sha256", delays=(15, 30, 60, 60, 60, 60)).decode("ascii").strip()
         verify_file(path, expect)
         if name == jar and sha(source) != expect:
             raise ValueError("Maven Central JAR differs from the verified Actions artifact")
@@ -122,10 +138,15 @@ def stage(args):
         raise ValueError("published release assets are incomplete or differ from Actions")
     packs = args.artifacts / "npm-release-tarballs"
     subprocess.run(["sha256sum", "--check", "--strict", "SHA256SUMS"], cwd=packs, check=True)
-    stage_crate(args.artifacts, args.version)
+    stage_crate(args.artifacts, args.version, args.revision)
+    directory = args.artifacts / "csharp-package"
+    make_manifest(directory, [directory / f"NovelAiImageSdk.{args.version}.nupkg"])
+
+
+def maven(args):
     stage_maven(args.artifacts, args.version)
-    for directory in (args.artifacts / "native-maven", args.artifacts / "csharp-package"):
-        make_manifest(directory, sorted(p for p in directory.iterdir() if p.is_file()))
+    directory = args.artifacts / "native-maven"
+    make_manifest(directory, sorted(directory.iterdir()))
 
 
 def main():
@@ -141,7 +162,14 @@ def main():
     prepare.set_defaults(handler=stage)
     prepare.add_argument("artifacts", type=Path)
     prepare.add_argument("version")
+    prepare.add_argument("revision")
+    maven_input = modes.add_parser("maven")
+    maven_input.set_defaults(handler=maven)
+    maven_input.add_argument("artifacts", type=Path)
+    maven_input.add_argument("version")
     args = parser.parse_args()
+    if not VERSION_RE.fullmatch(args.version) and args.handler is not choose_run:
+        raise ValueError("invalid version")
     args.handler(args)
 
 
