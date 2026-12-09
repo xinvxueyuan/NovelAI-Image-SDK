@@ -1044,6 +1044,7 @@ jobs:
     name: C++ release consumer (${{ matrix.os }})
     needs: [c-package]
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-26, macos-26-intel, windows-2025]
     runs-on: ${{ matrix.os }}

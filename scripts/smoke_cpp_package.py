@@ -31,7 +31,8 @@ def build_and_run(source, build, root, version):
     if os.name == "nt":
         if not (exe.parent / "novelai_image_sdk_c.dll").is_file():
             raise RuntimeError("the SDK DLL was not deployed beside the consumer")
-        env["PATH"] = str(Path(env["SystemRoot"]) / "System32")
+        # os.environ normalizes Windows keys; the copied dict does not.
+        env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
     result = subprocess.run([exe], cwd=root, check=True, stdout=subprocess.PIPE, text=True, env=env)
     print(result.stdout, end="")
     if f"version={version}" not in result.stdout.splitlines():
