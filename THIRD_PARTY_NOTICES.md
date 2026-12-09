@@ -37,4 +37,4 @@ alternative is acceptable for this project.
 The wire protocol, validation rules and error taxonomy are ported from
 [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP)
 (MIT, © NovelAI Image MCP contributors). The golden fixtures under
-`fixtures/golden/` are generated from that implementation.
+`crates/novelai-image-sdk/tests/fixtures/golden/` are generated from that implementation.

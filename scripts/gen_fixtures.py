@@ -2,11 +2,11 @@
 
 Run from the repository root:
 
-    uv run --directory ../NovelAI-Image-MCP/apps/server python ../../NovelAI-Image-SDK/scripts/gen_fixtures.py
+    uv run --locked --directory third_party/novelai-image-mcp/apps/server python "$PWD/scripts/gen_fixtures.py"
 
-(or `uv run --with ...` from this repo). The reference is the
-`NovelAI-Image-MCP` checkout pinned in `third_party/novelai-image-mcp`; until
-the submodule lands, point `NOVELAI_REFERENCE_ROOT` at a checkout.
+The default reference is the pinned submodule. Set NOVELAI_REFERENCE_ROOT to
+another checkout (relative to this repository, or absolute), or use
+NOVELAI_FIXTURES_OUT to write the golden files into a separate directory.
 
 The output is deterministic JSON with sorted keys where order does not matter
 and explicit lists where it does (payload key order).
@@ -20,10 +20,10 @@ import os
 import pathlib
 import sys
 
-REFERENCE = pathlib.Path(
-    os.environ.get("NOVELAI_REFERENCE_ROOT", "third_party/novelai-image-mcp")
-)
-OUT = pathlib.Path(__file__).resolve().parent.parent / "fixtures" / "golden"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+REFERENCE = ROOT / os.environ.get("NOVELAI_REFERENCE_ROOT", "third_party/novelai-image-mcp")
+GOLDEN = ROOT / "crates/novelai-image-sdk/tests/fixtures/golden"
+OUT = pathlib.Path(os.environ.get("NOVELAI_FIXTURES_OUT", GOLDEN))
 
 sys.path.insert(0, str(REFERENCE / "apps" / "server" / "src"))
 
@@ -59,8 +59,9 @@ from novelai_image_mcp.nai.exceptions import NovelAIError  # noqa: E402
 
 def dump(name: str, value: object) -> None:
     path = OUT / name
-    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"wrote {path.relative_to(OUT.parent.parent)}")
+    text = json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+    path.write_text(text, encoding="utf-8", newline="\n")
+    print(f"wrote {path}")
 
 
 def payload_fixture(request: GenerationRequest) -> dict:

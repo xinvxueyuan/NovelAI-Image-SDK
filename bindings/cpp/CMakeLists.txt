@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(novelai_image_sdk_cpp VERSION 0.3.1 LANGUAGES CXX)
+# Synced from [workspace.package]. Keep the full release identifier; CMake's
+# project(VERSION) only accepts numeric components.
+set(NOVELAI_SDK_RELEASE_VERSION "0.3.3")
+string(REGEX MATCH "^[0-9]+[.][0-9]+[.][0-9]+" novelai_project_version "${NOVELAI_SDK_RELEASE_VERSION}")
+project(novelai_image_sdk_cpp VERSION "${novelai_project_version}" LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -77,5 +81,16 @@ install(EXPORT novelai_image_sdkTargets NAMESPACE novelai:: DESTINATION "${cmake
 configure_package_config_file(cmake/novelai-image-sdkConfig.cmake.in
     "${CMAKE_CURRENT_BINARY_DIR}/novelai-image-sdkConfig.cmake"
     INSTALL_DESTINATION "${cmake_dir}" PATH_VARS CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_BINDIR)
+# Do not assume ABI compatibility between different 0.x patch releases.
+# Retain CMake's architecture check: the installation contains a native library.
+set(version_file "${CMAKE_CURRENT_BINARY_DIR}/novelai-image-sdkConfigVersion.cmake")
+write_basic_package_version_file("${version_file}"
+    VERSION "${NOVELAI_SDK_RELEASE_VERSION}" COMPATIBILITY ExactVersion)
+if(NOT NOVELAI_SDK_RELEASE_VERSION STREQUAL PROJECT_VERSION)
+    # A numeric request must not silently select a prerelease or other suffixed
+    # build. Its full version is still reported to unversioned consumers.
+    file(APPEND "${version_file}" "\nset(PACKAGE_VERSION_COMPATIBLE FALSE)\nset(PACKAGE_VERSION_EXACT FALSE)\n")
+endif()
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/novelai-image-sdkConfig.cmake"
+    "${version_file}"
     cmake/NovelAIRuntime.cmake DESTINATION "${cmake_dir}")

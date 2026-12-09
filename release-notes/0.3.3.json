@@ -1,0 +1,5 @@
+{
+  "name": "NovelAI Image SDK v0.3.3",
+  "body": "Linux portability and release packaging fixes.\n\n### Fixed\n\n- Build the Linux x64 and arm64 native release libraries against glibc 2.28 and verify that baseline before publishing.\n- Ship a matching CMake package version file so C++ consumers can request the exact published version.\n- Include the golden fixtures in the Rust crate and test the unpacked crate as part of the shared release gate.\n- Make the macOS C ABI library relocatable so external C++ consumers do not depend on the build machine's directory.\n\nPreviously published v0.3.2 assets are unchanged. npm packages follow the staged release process.\n",
+  "prerelease": false
+}

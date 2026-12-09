@@ -1,0 +1,12 @@
+// SPDX-FileCopyrightText: 2026 NovelAI Image SDK contributors
+// SPDX-License-Identifier: MIT
+// Stage the exact dependencies Gradle resolved for this publication. Keep
+// these out of the published JAR; the EL8 probe acts like an external client.
+allprojects {
+    plugins.withId('java') {
+        tasks.register('stageReleaseRuntimeClasspath', Sync) {
+            from configurations.runtimeClasspath
+            into layout.buildDirectory.dir('release-classpath')
+        }
+    }
+}

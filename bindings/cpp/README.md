@@ -20,6 +20,22 @@ deployed by the helper above. For a differently named import library, pass
 `-DNOVELAI_SDK_C_RUNTIME=.../novelai_image_sdk_c.dll` too. Ship the copied
 DLL with your executable. The helper is a no-op for static and non-Windows builds.
 
+For an installed package, configure the unpacked SDK, install it to a prefix,
+then supply that prefix to the consumer through `CMAKE_PREFIX_PATH`. Pin the
+release you actually downloaded; different 0.x patch versions are not assumed
+compatible:
+
+```cmake
+find_package(novelai-image-sdk 0.3.2 EXACT CONFIG REQUIRED) # example release
+target_link_libraries(app PRIVATE novelai::novelai_image_sdk)
+novelai_deploy_runtime(app)
+```
+
+CMake only accepts numeric version requests. For a suffixed release, use an
+unversioned config lookup and check `novelai-image-sdk_VERSION` against the
+full release identifier. An installed prefix may be moved before configuring
+the consumer.
+
 ```cpp
 #include <cstdio>
 

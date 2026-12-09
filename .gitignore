@@ -28,7 +28,7 @@ npm-debug.log*
 .npmrc
 
 # Tooling artifacts
-fixtures/golden/.generated-at
+crates/novelai-image-sdk/tests/fixtures/golden/.generated-at
 docs/book/
 # Test scratch space
 /tmp-bindings/

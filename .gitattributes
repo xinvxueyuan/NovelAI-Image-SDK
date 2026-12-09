@@ -13,4 +13,4 @@
 Cargo.lock text eol=lf
 
 # Golden fixtures are compared byte-for-byte by tests.
-fixtures/golden/*.json text eol=lf
+crates/novelai-image-sdk/tests/fixtures/golden/*.json text eol=lf

@@ -36,7 +36,7 @@ bindings/go/                      # purego module; no cgo
 bindings/csharp/                  # NuGet package with runtimes/<rid>/native
 bindings/cpp/                     # header-only wrapper + CMake interface target
 tools/xtask/                    # live-spike, fixtures, bindings, version sync
-fixtures/golden/                # generated from the Python reference; committed
+crates/novelai-image-sdk/tests/fixtures/golden/                # generated from the Python reference; committed
 scripts/gen_fixtures.py         # regenerates them
 ```
 
@@ -53,9 +53,8 @@ scripts/gen_fixtures.py         # regenerates them
 3. **Exactly one `Accept` per request** (`*/*`, or
    `application/x-msgpack` for streaming). `wreq` keeps duplicate singleton
    headers joined by commas.
-4. **Do not hand-edit `fixtures/golden/`.** Regenerate with
-   `scripts/gen_fixtures.py`; CI fails if the tree is dirty after
-   regeneration.
+4. **Do not hand-edit `crates/novelai-image-sdk/tests/fixtures/golden/`.** Regenerate with
+   `scripts/gen_fixtures.py`; CI compares a fresh regeneration with the committed set.
 5. **Byte fidelity is the contract.** Payload key order, float formatting and
    error message text (including the ` [code X: explanation]` suffix) are
    asserted against the reference. Do not "clean up" messages.

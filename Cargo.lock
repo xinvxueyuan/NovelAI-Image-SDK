@@ -1437,7 +1437,7 @@ dependencies = [
 
 [[package]]
 name = "novelai-image-ffi-c"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "base64 0.23.1",
  "novelai-image-sdk",
@@ -1447,7 +1447,7 @@ dependencies = [
 
 [[package]]
 name = "novelai-image-ffi-napi"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "futures-util",
  "napi",
@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "novelai-image-ffi-uniffi"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "futures-util",
  "novelai-image-sdk",
@@ -1472,7 +1472,7 @@ dependencies = [
 
 [[package]]
 name = "novelai-image-sdk"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "argon2",
  "async-stream",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "uniffi-bindgen"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "uniffi",
 ]
@@ -2743,7 +2743,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "clap",

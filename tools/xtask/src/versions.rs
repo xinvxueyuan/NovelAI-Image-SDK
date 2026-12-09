@@ -100,6 +100,44 @@ fn regex_escape(text: &str) -> String {
     out
 }
 
+const CPP_MANIFEST: &str = "bindings/cpp/CMakeLists.txt";
+
+/// This is a required release manifest. Do not mistake a missing/renamed
+/// field, a commented example, or two competing declarations for "up to date".
+fn cpp_version(path: &Path, version: &str) -> anyhow::Result<Option<String>> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let project = Regex::new(r"(?im)^[ \t]*project\s*\(")?;
+    let synced_project = Regex::new(
+        r#"(?m)^[ \t]*(?i:project)\s*\(\s*novelai_image_sdk_cpp\s+VERSION\s+"\$\{novelai_project_version\}"\s+LANGUAGES\s+CXX\s*\)"#,
+    )?;
+    anyhow::ensure!(
+        project.find_iter(&text).count() == 1 && synced_project.is_match(&text),
+        "{}: expected one CMake project using the synchronized VERSION",
+        path.display()
+    );
+    let declaration = Regex::new(r"(?m)^[ \t]*(?i:set)\s*\(\s*NOVELAI_SDK_RELEASE_VERSION\b")?;
+    anyhow::ensure!(
+        declaration.find_iter(&text).count() == 1,
+        "{}: expected exactly one NOVELAI_SDK_RELEASE_VERSION declaration",
+        path.display()
+    );
+    let value = Regex::new(
+        r#"(?m)^[ \t]*(?i:set)\s*\(\s*NOVELAI_SDK_RELEASE_VERSION\s+"([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)*)"\s*\)"#,
+    )?;
+    let current = value
+        .captures(&text)
+        .and_then(|c| c.get(1))
+        .with_context(|| format!("{}: invalid CMake release version", path.display()))?;
+    if current.as_str() == version {
+        return Ok(None);
+    }
+    let range = current.range();
+    let mut updated = text;
+    updated.replace_range(range, version);
+    Ok(Some(updated))
+}
+
 pub fn sync_versions(check_only: bool) -> anyhow::Result<()> {
     let root = repo_root()?;
     let version = workspace_version(&root)?;
@@ -142,17 +180,25 @@ pub fn sync_versions(check_only: bool) -> anyhow::Result<()> {
     ];
 
     let mut stale = Vec::new();
+    // Use the same check/write loop as other bindings, with stricter discovery
+    // for the required release tarball.
+    let targets = targets.iter().copied().chain([(CPP_MANIFEST, "", "cpp")]);
     for (relative, pattern, name) in targets {
         let path = root.join(relative);
-        if !path.exists() {
+        if relative != CPP_MANIFEST && !path.exists() {
             println!("  {name}: {} does not exist yet, skipped", path.display());
             continue;
         }
-        let Some(updated) = patch_version(&path, pattern, &version)? else {
+        let updated = if relative == CPP_MANIFEST {
+            cpp_version(&path, &version)?
+        } else {
+            patch_version(&path, pattern, &version)?
+        };
+        let Some(updated) = updated else {
             println!("  {name}: up to date");
             continue;
         };
-        stale.push(*name);
+        stale.push(name);
         if check_only {
             println!("  {name}: stale");
             continue;
@@ -168,4 +214,44 @@ pub fn sync_versions(check_only: bool) -> anyhow::Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cmake_sync_requires_a_single_real_release_version() {
+        let directory =
+            std::env::temp_dir().join(format!("nai-xtask-cmake-{}", std::process::id()));
+        std::fs::create_dir(&directory).unwrap();
+        let file = directory.join("CMakeLists.txt");
+        let line = r#"set(NOVELAI_SDK_RELEASE_VERSION "0.3.1")"#;
+        let project =
+            r#"project(novelai_image_sdk_cpp VERSION "${novelai_project_version}" LANGUAGES CXX)"#;
+        assert!(cpp_version(&file, "0.3.2").is_err());
+        for invalid in [line.to_owned(), format!("{project}\n{project}\n{line}")] {
+            std::fs::write(&file, invalid).unwrap();
+            assert!(cpp_version(&file, "0.3.2").is_err());
+        }
+        for invalid in [
+            format!("# {line}"),
+            format!("{line}\n{line}"),
+            format!("{line}\nset(NOVELAI_SDK_RELEASE_VERSION broken)"),
+            "set(NOVELAI_SDK_RELEASE_VERSION)".into(),
+        ] {
+            std::fs::write(&file, format!("{project}\n{invalid}")).unwrap();
+            assert!(cpp_version(&file, "0.3.2").is_err());
+        }
+        std::fs::write(&file, format!("{project}\n# {line}\n{line}")).unwrap();
+        let updated = cpp_version(&file, "0.3.2").unwrap().unwrap();
+        assert_eq!(
+            updated,
+            format!("{project}\n# {line}\n{}", line.replace("0.3.1", "0.3.2"))
+        );
+        std::fs::write(&file, updated).unwrap();
+        assert!(cpp_version(&file, "0.3.2").unwrap().is_none());
+        std::fs::remove_file(file).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
 }

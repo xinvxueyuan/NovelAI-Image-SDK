@@ -72,6 +72,8 @@ SPDX-License-Identifier = "MIT"
 path = [
   "LICENSE",
   "NOTICE",
+  "crates/novelai-image-sdk/LICENSE",
+  "crates/novelai-image-sdk/NOTICE",
   "LICENSES/MIT.txt",
   "THIRD_PARTY_NOTICES.md",
   ".githooks/**",
@@ -115,7 +117,7 @@ SPDX-License-Identifier = "CC0-1.0"
 # licenses (UniFFI MPL-2.0, BoringSSL Apache-2.0) are documented in
 # THIRD_PARTY_NOTICES.md and shipped by the packages that link them.
 [[annotations]]
-path = ["LICENSES/MIT.txt", "LICENSES/CC0-1.0.txt"]
+path = ["LICENSES/MIT.txt", "LICENSES/CC0-1.0.txt", "crates/novelai-image-sdk/LICENSES/CC0-1.0.txt"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 NovelAI Image SDK contributors"
 SPDX-License-Identifier = "CC0-1.0"
