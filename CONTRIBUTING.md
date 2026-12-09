@@ -23,7 +23,7 @@ profiles, file-length policy) is documented in
 
 ## Golden fixtures
 
-`fixtures/golden/*.json` is generated from a pinned checkout of
+`crates/novelai-image-sdk/tests/fixtures/golden/*.json` is generated from a pinned checkout of
 [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP) and
 **committed**. After any change to validation, payload construction, constants
 or error formatting:
@@ -33,11 +33,14 @@ NOVELAI_REFERENCE_ROOT=../NovelAI-Image-MCP \
   uv run --directory ../NovelAI-Image-MCP/apps/server \
   python "$PWD/scripts/gen_fixtures.py"
 cargo test -p novelai-image-sdk --test golden
-git diff fixtures/   # review every change — this is the behavior diff
+git diff -- crates/novelai-image-sdk/tests/fixtures/golden/   # review every change — this is the behavior diff
 ```
 
-The CI `golden` job regenerates the fixtures and fails if the working tree is
-dirty, so an un-regenerated fixture is a red build.
+The CI `golden` job regenerates from the pinned reference into an empty
+directory, then compares every filename and byte with the committed set. It
+also runs the full all-features test suite from the packaged crate, outside
+the checkout, using the minimum Rust version in the packaged manifest. To
+reproduce that check on a clean checkout, run `python3 scripts/test_crate_archive.py`.
 
 Never hand-edit a fixture.
 

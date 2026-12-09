@@ -321,21 +321,29 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-rust
+        if: runner.os != 'Linux'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Install the cross target
+        if: runner.os != 'Linux'
         shell: bash
         run: rustup target add ${{ matrix.target }}
       - name: Install the napi CLI
+        if: runner.os != 'Linux'
         working-directory: bindings/node
         shell: bash
         run: npm install --no-save @napi-rs/cli@3
       - name: Build the addon
+        if: runner.os != 'Linux'
         working-directory: bindings/node
         # One line on purpose: a backslash continuation is not portable
         # across the default shells of the three runners.
         run: npx napi build --release --platform --manifest-path ../../crates/novelai-image-ffi-napi/Cargo.toml --output-dir . --target ${{ matrix.target }}
+      - name: Build and load the Linux addon on glibc 2.28
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/build_linux_native.sh node "${{ matrix.target }}"
       # `napi build --platform` also writes the shared `index.d.ts`. It is
       # identical for every target and `package.json` lists it under `files`,
       # so a publish without it ships a package whose `types` entry is missing.
@@ -347,14 +355,14 @@ jobs:
             bindings/node/*.node
             bindings/node/index.d.ts
 
-  npm-publish:
-    name: npm publish
-    needs: [validate, npm, integrity]
+  npm-prepare:
+    name: Pack and verify final npm tarballs
+    needs: [validate, npm]
+    outputs:
+      manifest: ${{ steps.manifest.outputs.sha }}
     runs-on: ubuntu-26.04
-    environment: release
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Node 24 ships npm 11.19.1. Trusted publishing needs npm >= 11.5.1 and
@@ -363,7 +371,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -431,114 +438,119 @@ jobs:
             npm pack "$dir" --pack-destination /tmp/npm-packs
           done
           npm pack --pack-destination /tmp/npm-packs
+          python3 ../../scripts/check_linux_distributions.py node /tmp/npm-packs "${{ needs.validate.outputs.version }}"
           ls -la /tmp/npm-packs
-      - name: Rehearse the staging step
-        if: needs.validate.outputs.dry_run != 'false'
-        working-directory: bindings/node
+      - name: Rehearse staging the exact tarballs without a registry or credentials
         shell: bash
-        # `--dry-run` runs the whole staging path — manifest resolution, files
-        # list, tarball — and stops before the upload, so a packaging mistake
-        # fails here instead of on the tagged release.
+        working-directory: /tmp/npm-packs
         run: |
           set -euo pipefail
-          for dir in npm/*/; do
-            npm stage publish "$dir" --access public --dry-run
+          # An empty offline cache also keeps immutable-version reruns independent
+          # of the registry's current state. Only publication checks that state.
+          for tarball in ./*.tgz; do
+            npm stage publish "$tarball" --access public --offline --dry-run --cache "$RUNNER_TEMP/stage-offline-cache"
           done
-          npm stage publish --access public --dry-run
-      # Authentication is OIDC trusted publishing: `id-token: write` above is
-      # the whole credential. There is no NPM_TOKEN, and an access token could
-      # not publish here anyway — the account enforces 2FA, and only a token
-      # allowed to bypass it could, which is a weaker arrangement than this one.
-      # Each package's trusted publisher must name xinvxueyuan/NovelAI-Image-SDK,
-      # this workflow file, and the `release` environment.
-      - name: Skip an already published version
-        id: published
-        if: needs.validate.outputs.dry_run == 'false'
-        working-directory: bindings/node
+      - name: Seal the verified tarballs
+        id: manifest
         shell: bash
-        # Re-running a release must not fail just because the version is
-        # already on the registry: that is a no-op, not an error.
-        #
-        # Per package, not once for the root: the six do not publish together.
-        # A run that dies after the first three leaves the rest behind, and a
-        # root-only check then skips every remaining one permanently.
+        working-directory: /tmp/npm-packs
         run: |
           set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
-          pending=0
-          for dir in npm/*/; do
-            name="$(node -p "require('./$dir/package.json').name")"
-            if npm view "$name@$version" version >/dev/null 2>&1; then
-              echo "$name@$version is already on the registry"
-            else
-              echo "$name@$version still needs publishing"
-              pending=$((pending + 1))
-            fi
-          done
-          root="$(node -p "require('./package.json').name")"
-          if ! npm view "$root@$version" version >/dev/null 2>&1; then
-            echo "$root@$version still needs publishing"
-            pending=$((pending + 1))
-          fi
-          echo "pending=$pending" >> "$GITHUB_OUTPUT"
-      - name: Stage for review
-        if: needs.validate.outputs.dry_run == 'false' && steps.published.outputs.pending != '0'
-        working-directory: bindings/node
+          sha256sum -- *.tgz > SHA256SUMS
+          echo "sha=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-release-tarballs
+          path: /tmp/npm-packs/
+          if-no-files-found: error
+
+  npm-publish:
+    name: npm publish
+    needs: [validate, npm-prepare, integrity]
+    if: needs.validate.outputs.dry_run == 'false'
+    runs-on: ubuntu-26.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-release-tarballs
+          path: packs
+      - name: Stage only verified tarballs for maintainer approval
+        working-directory: packs
         shell: bash
-        # Staged publishing, not a direct publish: CI puts the version in the
-        # review queue and a maintainer approves it with a one-time password on
-        # npmjs.com. That is what lets the account keep 2FA enforced while the
-        # workflow holds no long-lived credential.
-        #
-        # The platform packages go first because the root package's
-        # `optionalDependencies` point at them. Each is skipped individually if
-        # the version is already on the registry, so a partial earlier run is
-        # repaired rather than published over.
+        env:
+          MANIFEST_SHA: ${{ needs.npm-prepare.outputs.manifest }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
-          stage() {
-            local target="$1" name
-            name="$(node -p "require('./$target/package.json').name")"
-            if npm view "$name@$version" version >/dev/null 2>&1; then
-              echo "$name@$version is already published; skipping"
-              return 0
+          echo "$MANIFEST_SHA  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+          # OIDC + staged publication only. Keep platform packages before the
+          # root, and allow a partially published/already staged run to resume.
+          for suffix in -win32-x64-msvc -linux-x64-gnu -linux-arm64-gnu -darwin-arm64 -darwin-x64 ''; do
+            name="@xinvxueyuan/novelai-image-sdk${suffix}"
+            target="./xinvxueyuan-novelai-image-sdk${suffix}-$VERSION.tgz"
+            if found=$(npm view "$name@$VERSION" version 2>"$RUNNER_TEMP/npm-view-error"); then
+              test "$found" = "$VERSION"
+              echo "$name@$VERSION already published; skipping"
+              continue
+            elif ! grep -q 'E404' "$RUNNER_TEMP/npm-view-error"; then
+              cat "$RUNNER_TEMP/npm-view-error" >&2; exit 1
             fi
-            # A version can also be waiting in the review queue from an earlier
-            # run. `npm stage list` needs interactive authentication and is not
-            # available here, so treat the 409 as the signal that it is already
-            # staged: the entry survives for a maintainer to approve, which is
-            # exactly the state we were trying to reach.
-            if output="$(npm stage publish "$target" --access public --provenance 2>&1)"; then
+            if output=$(npm stage publish "$target" --access public --provenance 2>&1); then
               echo "$output"
-            elif printf '%s' "$output" | grep -q 'E409\|Cannot stage previously published'; then
-              echo "$name@$version is already staged for review; skipping"
+            elif grep -Eq 'E409|Cannot stage previously published' <<<"$output"; then
+              echo "$name@$VERSION already staged for review; skipping"
             else
-              echo "$output"
-              return 1
+              echo "$output" >&2; exit 1
             fi
-          }
-          for dir in npm/*/; do
-            stage "$dir"
           done
-          stage .
 
   kotlin:
     name: Kotlin JAR
-    needs: [validate, test]
+    outputs:
+      runtime_sha: ${{ steps.seal.outputs.sha }}
+    needs: [validate, kotlin-native]
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-      - name: Package the Linux native library
-        run: cargo run -p xtask -- bindings --language kotlin --release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kotlin-generated
+          path: bindings/kotlin/generated
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: kotlin-native-*
+          path: kotlin-natives
+      - name: Stage all five verified native libraries
+        run: python3 scripts/kotlin_release_jar.py stage kotlin-natives
       - name: Build the JAR
         working-directory: bindings/kotlin
-        run: gradle build --no-daemon
+        run: gradle -I "$GITHUB_WORKSPACE/scripts/kotlin_runtime_deps.gradle" build stageReleaseRuntimeClasspath --no-daemon
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlin-smoke-classpath
+          path: bindings/kotlin/build/release-classpath/*.jar
+          if-no-files-found: error
+      - name: Check the exact native entries in the runtime JAR
+        id: seal
+        shell: bash
+        run: |
+          jar="bindings/kotlin/build/libs/novelai-image-sdk-${{ needs.validate.outputs.version }}.jar"
+          python3 scripts/kotlin_release_jar.py check kotlin-natives "$jar"
+          echo "sha=$(sha256sum "$jar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # The JAR embeds `generated/`, which is git-ignored. Carry it with the
       # artifact so the Maven job packs the same sources that were compiled and
       # tested here instead of an API-less JAR.
@@ -573,12 +585,64 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-rust
+        if: runner.os != 'Linux'
       - name: Build the library
+        if: runner.os != 'Linux'
         run: cargo run -p xtask -- bindings --language kotlin --release
+      - name: Build and load the Linux UniFFI library on glibc 2.28
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/build_linux_native.sh kotlin "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.platform == 'linux-x64'
+        with:
+          name: kotlin-generated
+          path: bindings/kotlin/generated/
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kotlin-native-${{ matrix.platform }}
           path: bindings/kotlin/src/main/resources/${{ matrix.platform }}/
+
+  kotlin-linux-smoke:
+    name: Kotlin release JAR on glibc 2.28 (${{ matrix.tag }})
+    needs: [validate, kotlin]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-26.04, tag: linux-x64}
+          - {os: ubuntu-26.04-arm, tag: linux-arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kotlin-jar
+          path: sdk
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kotlin-smoke-classpath
+          path: deps
+      - name: Load the final JAR through Java and JNA on a clean EL8 runtime
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          SHA: ${{ needs.kotlin.outputs.runtime_sha }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          set -euo pipefail
+          jar="sdk/build/libs/novelai-image-sdk-$VERSION.jar"
+          echo "$SHA  $jar" | sha256sum --check --strict
+          docker build --tag sdk-el8-jdk - <<'EOF'
+          FROM almalinux:8
+          RUN dnf install -y java-17-openjdk-devel && dnf clean all
+          EOF
+          docker run --rm --network=none -v "$PWD/$jar:/sdk.jar:ro" -v "$PWD/deps:/deps:ro" \
+            -v "$PWD/scripts/ReleaseJarSmoke.java:/ReleaseJarSmoke.java:ro" sdk-el8-jdk \
+            bash -euc 'test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.28"; export LD_BIND_NOW=1;
+              exec java --class-path "/sdk.jar:/deps/*" /ReleaseJarSmoke.java "$1" "$2"' _ "$VERSION" "$TAG"
 
   maven:
     name: Maven Central
@@ -599,8 +663,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: kotlin-native-*
-          path: bindings/kotlin/src/main/resources
-          merge-multiple: false
+          path: kotlin-natives
       - name: The binding sources must be present before publishing
         shell: bash
         working-directory: bindings/kotlin
@@ -616,35 +679,13 @@ jobs:
             exit 1
           fi
           find generated -name '*.kt'
-      - name: Flatten the native resources
-        working-directory: bindings/kotlin/src/main/resources
-        run: |
-          # download-artifact nests each artifact under its own directory;
-          # move `<platform>/…` up one level so the JAR layout is flat.
-          for dir in kotlin-native-*/; do
-            platform="${dir#kotlin-native-}"
-            platform="${platform%/}"
-            mkdir -p "$platform"
-            cp -r "$dir"* "$platform"/ 2>/dev/null || true
-            rm -rf "$dir"
-          done
-          ls -R .
-      - name: Every platform tag NativeLoader asks for must be present
+      - name: Compare the final Maven publication JAR to each producer
         shell: bash
-        # After flattening, so the check reads the layout the JAR will have.
-        # A check before the move sees only `kotlin-native-*/` and always fails.
-        working-directory: bindings/kotlin/src/main/resources
         run: |
-          # Keep in step with `platformTag()` in NativeLoader.kt and the
-          # `kotlin-native` matrix above.
-          missing=0
-          for tag in linux-x64 linux-arm64 mac-arm64 mac-x64 win-x64; do
-            if [ -z "$(ls -A "$tag" 2>/dev/null)" ]; then
-              echo "::error::no native library for $tag; the JAR cannot load there"
-              missing=1
-            fi
-          done
-          test "$missing" -eq 0
+          python3 scripts/kotlin_release_jar.py stage kotlin-natives
+          jar="bindings/kotlin/build/libs/novelai-image-sdk-${{ needs.validate.outputs.version }}.jar"
+          echo "${{ needs.kotlin.outputs.runtime_sha }}  $jar" | sha256sum --check --strict
+          python3 scripts/kotlin_release_jar.py check kotlin-natives "$jar"
       - name: Publish to Maven Central
         id: publish
         working-directory: bindings/kotlin
@@ -681,7 +722,9 @@ jobs:
             echo "already_published=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if gradle publish --no-daemon; then
+          # Keep the sealed binary JAR that both glibc 2.28 JVMs actually ran;
+          # Gradle still builds and signs the publication's other artifacts.
+          if gradle publish -x jar --no-daemon; then
             echo "already_published=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -886,9 +929,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-rust
+        if: runner.os != 'Linux'
       - name: Build the C ABI
+        if: runner.os != 'Linux'
         run: cargo build -p novelai-image-ffi-c --release
+      - name: Build and load the Linux C ABI on glibc 2.28
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/build_linux_native.sh c "${{ matrix.platform }}"
       - name: Stage the artifacts
+        if: runner.os != 'Linux'
         shell: bash
         run: |
           mkdir -p dist
@@ -903,6 +953,11 @@ jobs:
             fi
           done
           ls -l dist
+      - name: Verify the macOS C ABI install name
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          test "$(otool -D dist/libnovelai_image_sdk_c.dylib | tail -n 1)" = '@rpath/libnovelai_image_sdk_c.dylib'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: c-native-${{ matrix.platform }}
@@ -986,9 +1041,13 @@ jobs:
           path: bindings/csharp/dist/*.nupkg
 
   cpp-consumer:
-    name: Windows C++ release consumer
+    name: C++ release consumer (${{ matrix.os }})
     needs: [c-package]
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26, macos-26-intel, windows-2025]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -998,13 +1057,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - name: Link the unpacked package and start its consumer
+      - name: Build and run archive and relocated exact-version consumers
         shell: bash
         run: python scripts/smoke_cpp_package.py c-packages/*.tar.gz
 
   integrity:
     name: Release integrity preflight
-    needs: [validate, python-wheels, npm, swift, cpp-consumer, csharp]
+    needs: [validate, python-wheels, npm-prepare, kotlin-linux-smoke, swift, cpp-consumer, csharp]
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1014,6 +1073,19 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
+      - name: Confirm the sealed npm artifact before any registry writes
+        working-directory: artifacts/npm-release-tarballs
+        shell: bash
+        env:
+          MANIFEST_SHA: ${{ needs.npm-prepare.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          echo "$MANIFEST_SHA  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+      - name: Check exact Linux native bytes in C++, NuGet and Go/direct releases
+        run: python3 scripts/check_linux_distributions.py native artifacts "${{ needs.validate.outputs.version }}"
+      - name: Test Linux ELF and JAR compatibility gates
+        run: python3 scripts/test_linux_release.py
       - name: Check inventory and pinned SHA-256 before any registry writes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

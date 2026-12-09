@@ -62,7 +62,7 @@ jobs:
     name: Golden parity
     needs: repository
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Check out workspace
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,19 +75,17 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
-      - name: Regenerate fixtures from the pinned reference
-        # `gen_fixtures.py` resolves the reference relative to its CWD, while
-        # `uv run --directory` changes into the reference's own package dir.
-        # Pass the checkout explicitly so both stay correct.
+      - name: Compare every golden fixture against a fresh regeneration
         env:
           NOVELAI_REFERENCE_ROOT: ${{ github.workspace }}/third_party/novelai-image-mcp
-        run: uv run --directory third_party/novelai-image-mcp/apps/server python "$GITHUB_WORKSPACE/scripts/gen_fixtures.py"
+        run: |
+          set -euo pipefail
+          export NOVELAI_FIXTURES_OUT="$(mktemp -d)"
+          uv run --locked --directory "$NOVELAI_REFERENCE_ROOT/apps/server" python "$GITHUB_WORKSPACE/scripts/gen_fixtures.py"
+          diff -ru "$GITHUB_WORKSPACE/crates/novelai-image-sdk/tests/fixtures/golden" "$NOVELAI_FIXTURES_OUT"
 
-      - name: Fixtures must be committed
-        run: git diff --exit-code fixtures/
-
-      - name: Parity tests
-        run: cargo test -p novelai-image-sdk --test golden
+      - name: Test the published crate layout on its declared minimum Rust version
+        run: python3 scripts/test_crate_archive.py
 
   ci-result:
     name: CI result

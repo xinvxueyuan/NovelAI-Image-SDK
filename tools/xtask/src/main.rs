@@ -309,7 +309,7 @@ fn fixtures() -> anyhow::Result<()> {
     println!("  NOVELAI_REFERENCE_ROOT=../NovelAI-Image-MCP \\");
     println!("    uv run --directory ../NovelAI-Image-MCP/apps/server \\");
     println!("    python \"$PWD/scripts/gen_fixtures.py\"\n");
-    println!("Then review `git diff fixtures/` — every change is a behavior change.");
+    println!("Then review `git diff -- crates/novelai-image-sdk/tests/fixtures/golden/`.");
     Ok(())
 }
 

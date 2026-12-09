@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-09
+
+### Fixed
+
+- Build the Linux x64 and arm64 native release libraries against glibc 2.28 and verify that baseline before publishing.
+- Ship a matching CMake package version file so C++ consumers can request the exact published version.
+- Include the golden fixtures in the Rust crate and test the unpacked crate as part of the shared release gate.
+- Make the macOS C ABI library relocatable so external C++ consumers do not depend on the build machine's directory.
+
 ## [0.3.2] - 2026-12-09
 
 ### Fixed

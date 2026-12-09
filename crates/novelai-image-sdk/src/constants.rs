@@ -1,7 +1,7 @@
 //! NovelAI protocol constants and model capability helpers.
 //!
 //! Direct port of `novelai_image_mcp.nai.constants`. Every table here is
-//! asserted against committed golden fixtures (`fixtures/golden/constants.json`)
+//! asserted against committed golden fixtures (`tests/fixtures/golden/constants.json`)
 //! so a transcription error fails CI rather than silently changing the wire
 //! payload.
 //!
