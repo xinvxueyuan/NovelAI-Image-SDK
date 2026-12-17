@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 # Synced from [workspace.package]. Keep the full release identifier; CMake's
 # project(VERSION) only accepts numeric components.
-set(NOVELAI_SDK_RELEASE_VERSION "0.3.3")
+set(NOVELAI_SDK_RELEASE_VERSION "0.3.4")
 string(REGEX MATCH "^[0-9]+[.][0-9]+[.][0-9]+" novelai_project_version "${NOVELAI_SDK_RELEASE_VERSION}")
 project(novelai_image_sdk_cpp VERSION "${novelai_project_version}" LANGUAGES CXX)
 
