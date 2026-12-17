@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-17
+
+### Added
+
+- Mirror verified release artifacts to GitHub Packages: npm, Maven and NuGet registries plus GHCR OCI archives for the Rust crate, Python wheels, C/C++ and Swift archives, and Go native libraries.
+
+### Fixed
+
+- Bind the mirrored Rust crate to the exact release commit and distinguish missing OCI tags from registry errors in the GitHub Packages workflow.
+
+### Changed
+
+- Bump `napi`, `serde`, `tokio` and `rand` with their transitive dependencies, and refresh the SHA-pinned GitHub Actions.
+- Simplify the README with a project hero image, synchronize the Chinese and Japanese READMEs, and document responsible use of NovelAI services.
+
 ## [0.3.3] - 2026-12-09
 
 ### Fixed

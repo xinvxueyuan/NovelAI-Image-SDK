@@ -1,0 +1,5 @@
+{
+  "name": "NovelAI Image SDK v0.3.4",
+  "body": "GitHub Packages mirrors, refreshed dependencies, and documentation updates.\n\n### Added\n\n- Publish mirrors of verified release artifacts to GitHub Packages: npm, Maven and NuGet registries, plus GHCR OCI archives for the Rust crate, Python wheels, C/C++ and Swift archives, and Go native libraries. The mirror runs after a successful version-tag release and never replaces the original release.\n\n### Fixed\n\n- Bind the mirrored Rust crate to the exact release commit and distinguish missing OCI tags from registry errors.\n\n### Changed\n\n- Update `napi`, `serde`, `tokio` and `rand` with their transitive dependencies, and refresh the SHA-pinned GitHub Actions.\n- Simplify the README with a project hero image, synchronize the Chinese and Japanese READMEs, and document responsible use of NovelAI services.\n\nPreviously published v0.3.3 assets are unchanged. npm packages follow the staged release process.\n",
+  "prerelease": false
+}
