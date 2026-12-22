@@ -55,7 +55,7 @@ wreq = { version = "0.16.4", default-features = false, features = [
 ] }
 wreq-util = "0.2.1"
 # ZipIterable is a pre-index, bounded-memory API; zip requires an exact pin for it.
-zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
 
 [profile.release]
 lto = "thin"
