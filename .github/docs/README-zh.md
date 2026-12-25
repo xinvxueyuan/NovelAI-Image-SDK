@@ -15,7 +15,8 @@
 <p align="center">
   <a href="README-zh.md">简体中文</a> ·
   <a href="README-ja.md">日本語</a> ·
-  <a href="../../README.md">English</a>
+  <a href="../../README.md">English</a> ·
+  <a href="https://xinvxueyuan.github.io/NovelAI-Image-SDK/zh/">文档站</a>
 </p>
 
 ## 项目发展

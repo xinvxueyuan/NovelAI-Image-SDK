@@ -1,0 +1,76 @@
+# Zensical guide site (ja). Build all three languages with:
+#   zensical build --clean --strict --config-file website/zensical.toml
+#   zensical build --strict --config-file website/zensical.zh.toml
+#   zensical build --strict --config-file website/zensical.ja.toml
+# (English first: its clean build wipes website/site before zh/ja are added.)
+[project]
+site_url = "https://xinvxueyuan.github.io/NovelAI-Image-SDK/ja/"
+site_name = "NovelAI Image SDK"
+site_description = "NovelAI の画像生成向けの非公式 Rust SDK。7 つの言語エコシステム向けバインディング付き。"
+site_author = "NovelAI Image SDK contributors"
+copyright = "Copyright &copy; 2026 NovelAI Image SDK contributors"
+repo_url = "https://github.com/xinvxueyuan/NovelAI-Image-SDK"
+repo_name = "xinvxueyuan/NovelAI-Image-SDK"
+edit_uri = "edit/main/website/content/ja/"
+docs_dir = "content/ja"
+site_dir = "site/ja"
+extra_css = ["stylesheets/extra.css"]
+
+nav = [
+  { "クイックスタート" = "index.md" },
+  { "言語バインディング" = "bindings.md" },
+]
+
+[project.theme]
+language = "ja"
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.extra]
+alternate = [
+  { name = "English", link = "https://xinvxueyuan.github.io/NovelAI-Image-SDK/", lang = "en" },
+  { name = "简体中文", link = "https://xinvxueyuan.github.io/NovelAI-Image-SDK/zh/", lang = "zh" },
+  { name = "日本語", link = "https://xinvxueyuan.github.io/NovelAI-Image-SDK/ja/", lang = "ja" },
+]
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/xinvxueyuan/NovelAI-Image-SDK"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.highlight.anchor_linenums = true
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
