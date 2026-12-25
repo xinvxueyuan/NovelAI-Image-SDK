@@ -1,0 +1,15 @@
+/* Brand color from the README hero / release badge (#6157e8). */
+:root {
+  --md-primary-fg-color: #6157e8;
+  --md-primary-fg-color--light: #7d74ee;
+  --md-primary-fg-color--dark: #4a41c4;
+  --md-accent-fg-color: #db2777;
+}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #7d74ee;
+  --md-accent-fg-color: #f472b6;
+}
+.hero {
+  border-radius: 0.6rem;
+  width: 100%;
+}

@@ -37,6 +37,7 @@ widht = "widht"
 # Tool names for macOS/Linux wheel repair.
 delocate = "delocate"
 delvewheel = "delvewheel"
+zensical = "zensical"
 auditwheel = "auditwheel"
 
 [default.extend-identifiers]

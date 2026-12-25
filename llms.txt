@@ -1,0 +1,31 @@
+# NovelAI Image SDK
+
+> An unofficial Rust SDK for NovelAI image generation, with bindings for Python, TypeScript/Node.js, Kotlin/JVM, Swift, Go, C#/.NET and C/C++. Every binding shares the Rust core's request validation, Anlas cost estimates and error mapping. This is not an official NovelAI product; using it requires your own NovelAI account and compliance with NovelAI's terms (see USAGE.md).
+
+The core is published on crates.io as `novelai-image-sdk` (Rust 1.100+, source build). Python wheels are on PyPI, the Node package on npm as `@xinvxueyuan/novelai-image-sdk`, Kotlin on Maven Central as `io.github.xinvxueyuan:novelai-image-sdk`, Go as a module under `bindings/go`, .NET on NuGet as `NovelAiImageSdk`, and C/C++ as release archives. Swift is macOS-only and installed from a checkout. Generation needs a NovelAI token in the `NOVELAI_TOKEN` environment variable; request validation and Anlas estimates run locally without a token or network call.
+
+## Guides
+
+- [Documentation site](https://xinvxueyuan.github.io/NovelAI-Image-SDK/): installation, support matrix and per-language examples (English, 简体中文, 日本語).
+- [README](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/README.md): overview, quick start and the support matrix.
+- [中文说明](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/.github/docs/README-zh.md): 简体中文概览与快速开始。
+- [日本語](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/.github/docs/README-ja.md): 日本語の概要とクイックスタート。
+- [Responsible use](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/USAGE.md): requirements when accessing NovelAI services with this SDK.
+- [Changelog](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/CHANGELOG.md): release history.
+
+## Language bindings
+
+- [Rust API docs](https://docs.rs/novelai-image-sdk): install with `cargo add novelai-image-sdk`.
+- [Python](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/bindings/python/README.md): `python -m pip install novelai-image-sdk`, then `import novelai_image_sdk`.
+- [TypeScript / Node.js](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/bindings/node/README.md): `npm install @xinvxueyuan/novelai-image-sdk`, Node.js >= 20.17, types included.
+- [Kotlin / JVM](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/bindings/kotlin/README.md): Maven Central `io.github.xinvxueyuan:novelai-image-sdk`, suspend functions for generation.
+- [Swift](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/bindings/swift/README.md): macOS 12+ only, path dependency from a checkout after generating the UniFFI bindings.
+- [Go](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/bindings/go/README.md): `go get github.com/xinvxueyuan/NovelAI-Image-SDK/bindings/go@latest`, no cgo; the native library is downloaded and checksum-verified on first use.
+- [C# / .NET](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/bindings/csharp/README.md): `dotnet add package NovelAiImageSdk`, net8.0, native libraries bundled per RID.
+- [C / C++](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/bindings/cpp/README.md): header-only wrapper over the C ABI, CMake `add_subdirectory` or `find_package` from the release archive.
+
+## Optional
+
+- [Installing from GitHub Packages](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/docs/github-packages.md): mirrored npm, Maven and NuGet packages plus native artifacts.
+- [Contributing](https://github.com/xinvxueyuan/NovelAI-Image-SDK/blob/main/CONTRIBUTING.md): build prerequisites (cmake, nasm, libclang) and the `cargo xtask check` gate.
+- [NovelAI-Image-MCP](https://github.com/xinvxueyuan/NovelAI-Image-MCP): the MCP server this SDK's core was extracted from.

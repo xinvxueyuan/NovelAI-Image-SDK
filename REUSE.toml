@@ -63,7 +63,7 @@ SPDX-FileCopyrightText = "2026 NovelAI Image SDK contributors"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = ["**/*.md"]
+path = ["**/*.md", "llms.txt", "website/**/*.css", "website/**/*.jpg"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 NovelAI Image SDK contributors"
 SPDX-License-Identifier = "MIT"
