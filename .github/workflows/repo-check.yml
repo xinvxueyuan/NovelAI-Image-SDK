@@ -62,7 +62,7 @@ jobs:
         run: rustup toolchain install --profile minimal
 
       - name: Install dependency checks
-        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-shear@1.14.1, cargo-deny@0.22.0
 
@@ -86,7 +86,7 @@ jobs:
         run: rustup toolchain install --profile minimal --component rustfmt
 
       - name: Install Tombi
-        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: tombi@1.11.3
 
